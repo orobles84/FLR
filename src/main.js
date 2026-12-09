@@ -1553,6 +1553,7 @@ let muestraActualEnModal = null;
 let catacionActualEnModal = null;
 let tostadoActualEnModal = null;
 let ventaActualEditando = null;
+let ventaActualEnModalId = null;
 let inventarioActualEditando = null;
 let isManualLogin = false;
 let modoInvitado = false;
@@ -1580,6 +1581,10 @@ let busquedaPedidoTerm = '';
 let pedidoActualEnModal = null;
 let pedidoActualEditando = null;
 let carritoPedido = [];
+let todasLasCotizaciones = [];
+let carritoCotizacion = [];
+let filtroCotizacionesActual = 'todas';
+let cachedLogoBase64PDF = null;
 
 // --- VARIABLES DE INVENTARIO Y ALERTAS VISUALES ---
 let umbralStockAlerta = parseFloat(localStorage.getItem('flr_inventario_umbral_alerta')) || 10;
@@ -1644,12 +1649,12 @@ let subtabMaderaActual = 'nueva';
 
 const FLETES = { "usa-golfo":90, "usa-este":110, "canada":105, "europa":120, "japon":160, "corea":155, "australia":200, "china":170 };
 
-const CATEGORIAS_PRODUCTO = ["Café", "Miel", "Licor de Guayaba", "Insumos"];
+const CATEGORIAS_PRODUCTO = ["Café", "Miel", "Vino de Guayaba", "Insumos"];
 
 const CATEGORIAS_META = {
     "Café": { icon: "☕", label: "Café", badgeBg: "#fef3c7", badgeColor: "#92400e", gridId: "dash-cafe-grid" },
     "Miel": { icon: "🍯", label: "Miel de Abeja", badgeBg: "#ffedd5", badgeColor: "#9a3412", gridId: "dash-miel-grid" },
-    "Licor de Guayaba": { icon: "🍷", label: "Licor de Guayaba", badgeBg: "#fce7f3", badgeColor: "#9d174d", gridId: "dash-licor-grid" },
+    "Vino de Guayaba": { icon: "🍷", label: "Vino de Guayaba", badgeBg: "#fce7f3", badgeColor: "#9d174d", gridId: "dash-vino-grid" },
     "Insumos": { icon: "📦", label: "Insumos (Uso Interno)", badgeBg: "#e0f2fe", badgeColor: "#0369a1", gridId: "dash-insumos-grid" }
 };
 
@@ -1659,18 +1664,32 @@ const PRECIOS_DEFAULT = {
     "Pergamino": { nombre: "Café Pergamino", categoria: "Café", unidad: "libra", precio: 12, vendible: true, esCafeLote: true },
     "Miel-Botella": { nombre: "Miel de Abeja Botella 750ml", categoria: "Miel", unidad: "botella", precio: 75, vendible: true, esCafeLote: false },
     "Miel-Galon": { nombre: "Miel de Abeja Galón", categoria: "Miel", unidad: "galón", precio: 375, vendible: true, esCafeLote: false },
-    "Licor-Botella-250ml": { nombre: "Licor de Guayaba Botella 250ml", categoria: "Licor de Guayaba", unidad: "botella", precio: 30, vendible: true, esCafeLote: false },
-    "Licor-Botella": { nombre: "Licor de Guayaba Botella 750ml", categoria: "Licor de Guayaba", unidad: "botella", precio: 75, vendible: true, esCafeLote: false },
-    "Licor-Litro": { nombre: "Licor de Guayaba Litro", categoria: "Licor de Guayaba", unidad: "litro", precio: 85, vendible: true, esCafeLote: false },
-    "Licor-Galon": { nombre: "Licor de Guayaba Galón", categoria: "Licor de Guayaba", unidad: "galón", precio: 300, vendible: true, esCafeLote: false },
+    "Licor-Botella-250ml": { nombre: "Vino de Guayaba Botella 250ml", categoria: "Vino de Guayaba", unidad: "botella", precio: 30, vendible: true, esCafeLote: false },
+    "Licor-Botella": { nombre: "Vino de Guayaba Botella 750ml", categoria: "Vino de Guayaba", unidad: "botella", precio: 75, vendible: true, esCafeLote: false },
+    "Licor-Litro": { nombre: "Vino de Guayaba Litro", categoria: "Vino de Guayaba", unidad: "litro", precio: 85, vendible: true, esCafeLote: false },
+    "Licor-Galon": { nombre: "Vino de Guayaba Galón", categoria: "Vino de Guayaba", unidad: "galón", precio: 300, vendible: true, esCafeLote: false },
     "Insumo-Bolsas-Cafe": { nombre: "Bolsas para Café Tostado", categoria: "Insumos", unidad: "bolsa", precio: 0, vendible: false, esCafeLote: false }
 };
 
 let preciosListaActual = JSON.parse(JSON.stringify(PRECIOS_DEFAULT));
 
+function normalizarNombreVinoGuayaba(nombreRaw = '') {
+    let s = String(nombreRaw || '');
+    if (!s) return s;
+    if (/licor\s+de\s+guayaba/i.test(s)) {
+        s = s.replace(/licor\s+de\s+guayaba/gi, 'Vino de Guayaba');
+    } else if (/^licor\b/i.test(s)) {
+        s = s.replace(/^licor\b/i, 'Vino de Guayaba');
+    } else if (/\blicor\b/i.test(s)) {
+        s = s.replace(/\blicor\b/gi, 'Vino de Guayaba');
+    }
+    return s;
+}
+
 function inferirMetaProducto(key, item = {}) {
     const def = PRECIOS_DEFAULT[key] || {};
     let categoria = item.categoria || def.categoria;
+    if (categoria === "Licor de Guayaba") categoria = "Vino de Guayaba";
     if (!categoria) {
         const kLow = String(key || '').toLowerCase();
         const nLow = String(item.nombre || '').toLowerCase();
@@ -1678,8 +1697,8 @@ function inferirMetaProducto(key, item = {}) {
             categoria = nLow.includes('bolsa') ? "Insumos" : "Café";
         } else if (kLow.startsWith('miel') || nLow.includes('miel')) {
             categoria = "Miel";
-        } else if (kLow.startsWith('licor') || nLow.includes('licor')) {
-            categoria = "Licor de Guayaba";
+        } else if (kLow.startsWith('licor') || kLow.startsWith('vino') || nLow.includes('licor') || nLow.includes('vino') || nLow.includes('guayaba')) {
+            categoria = "Vino de Guayaba";
         } else if (kLow.startsWith('insumo') || item.vendible === false) {
             categoria = "Insumos";
         } else {
@@ -1688,8 +1707,9 @@ function inferirMetaProducto(key, item = {}) {
     }
     const vendible = item.vendible !== undefined ? Boolean(item.vendible) : (def.vendible !== undefined ? def.vendible : categoria !== "Insumos");
     const esCafeLote = item.esCafeLote !== undefined ? Boolean(item.esCafeLote) : (def.esCafeLote !== undefined ? def.esCafeLote : ['Pergamino', 'Oro', 'Tostado'].includes(key));
+    const nombre = normalizarNombreVinoGuayaba(item.nombre || def.nombre || key);
     return {
-        nombre: item.nombre || def.nombre || key,
+        nombre,
         categoria,
         unidad: item.unidad || def.unidad || 'unidad',
         precio: item.precio !== undefined ? Number(item.precio) : (def.precio || 0),
@@ -1868,6 +1888,7 @@ function construirMenu() {
             { id:'dashboard', icon:'📊', label:'Dashboard' },
             { id:'pedidos', icon:'📋', label:'Pedidos' },
             { id:'ventas', icon:'💰', label:'Ventas' },
+            { id:'cotizaciones', icon:'📑', label:'Cotizaciones' },
             { id:'clientes', icon:'👥', label:'Clientes' },
             { id:'inventario', icon:'📦', label:'Inventario' },
             { id:'trafico', icon:'🌐', label:'Tráfico Web' },
@@ -1925,6 +1946,7 @@ function entrarAlSistema() {
         try { cargarDatosIniciales(); } catch(e) { console.warn("cargarDatosIniciales:", e); }
         try { cargarClientes(); } catch(e) { console.warn("cargarClientes:", e); }
         try { cargarPedidos(); } catch(e) { console.warn("cargarPedidos:", e); }
+        try { if (typeof cargarCotizaciones === 'function') cargarCotizaciones(); } catch(e) { console.warn("cargarCotizaciones:", e); }
         try { cargarProyectos(); } catch(e) { console.warn("cargarProyectos:", e); }
         try { cargarTraficoWeb(); } catch(e) { console.warn("cargarTraficoWeb:", e); }
         try { cargarCamionadas(); } catch(e) { console.warn("cargarCamionadas:", e); }
@@ -2453,6 +2475,8 @@ window.showSection = (id, el) => {
     } else if (id === 'inventario') {
         sincronizarSelectoresProductos();
         renderTablaInventario();
+    } else if (id === 'cotizaciones') {
+        if (typeof window.inicializarModuloCotizaciones === 'function') window.inicializarModuloCotizaciones();
     } else if (id === 'precios') {
         renderPreciosLista();
     } else if (id === 'usuarios') {
@@ -2522,6 +2546,15 @@ function sincronizarSelectoresProductos() {
         }
     }
 
+    const selCot = document.getElementById('cot-prod-tipo');
+    if (selCot) {
+        const valPrev = selCot.value;
+        selCot.innerHTML = construirOpcionesAgrupadasHTML({ soloVendibles: true }) + `<option value="__PERSONALIZADO__">✏️ Producto / Combo Personalizado...</option>`;
+        if (valPrev && Array.from(selCot.options).some(o => o.value === valPrev)) {
+            selCot.value = valPrev;
+        }
+    }
+
     if (typeof window.toggleInvFields === 'function') window.toggleInvFields();
 }
 window.sincronizarSelectoresProductos = sincronizarSelectoresProductos;
@@ -2548,8 +2581,8 @@ async function cargarPreciosLista() {
             const productosDB = snap.data().productos || {};
             const normalizado = normalizarCatalogoProductos(productosDB);
             preciosListaActual = normalizado;
-            // Si se enriqueció con nuevos defaults (ej. Licor-Botella-250ml o Insumo-Bolsas-Cafe), sincronizar de vuelta
-            if (Object.keys(normalizado).length > Object.keys(productosDB).length) {
+            // Si se enriqueció con nuevos defaults o se normalizó Licor -> Vino de Guayaba, sincronizar de vuelta
+            if (JSON.stringify(normalizado) !== JSON.stringify(productosDB)) {
                 setDoc(doc(db, "precios", "catalogo"), { productos: preciosListaActual, actualizado: serverTimestamp() }, { merge: true }).catch(() => {});
             }
         } else {
@@ -2559,6 +2592,7 @@ async function cargarPreciosLista() {
         try { localStorage.setItem('flr_catalogo_productos_v1', JSON.stringify(preciosListaActual)); } catch (e) {}
         renderPreciosLista();
         sincronizarSelectoresProductos();
+        if (typeof window.onCotizacionProdTipoChange === 'function') window.onCotizacionProdTipoChange();
         if (todosLosItemsInventario.length > 0) {
             renderTablaInventario();
             renderizarGridsInventarioDashboard();
@@ -2660,7 +2694,7 @@ window.abrirModalNuevoProducto = (categoriaPreselect = null) => {
     const modal = document.getElementById('modal-nuevo-producto');
     if (!modal) return;
     const catFiltro = document.getElementById('inv-categoria-filtro')?.value;
-    const catInicial = categoriaPreselect || (catFiltro && catFiltro !== 'todas' ? catFiltro : 'Licor de Guayaba');
+    const catInicial = categoriaPreselect || (catFiltro && catFiltro !== 'todas' ? catFiltro : 'Vino de Guayaba');
 
     document.getElementById('np-categoria').value = catInicial;
     document.getElementById('np-nombre').value = '';
@@ -2724,7 +2758,7 @@ window.guardarNuevoProductoCatalogo = async () => {
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-zA-Z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
-    const prefix = categoria === 'Insumos' ? 'Insumo-' : (categoria === 'Licor de Guayaba' ? 'Licor-' : (categoria === 'Miel' ? 'Miel-' : 'Cafe-'));
+    const prefix = categoria === 'Insumos' ? 'Insumo-' : (categoria === 'Vino de Guayaba' ? 'Vino-' : (categoria === 'Miel' ? 'Miel-' : 'Cafe-'));
     let codigo = slug.toLowerCase().startsWith(prefix.toLowerCase().replace('-', '')) ? slug : (prefix + slug);
     if (!codigo || preciosListaActual[codigo]) {
         codigo = `${codigo || 'Prod'}-${Date.now().toString().slice(-4)}`;
@@ -3177,6 +3211,7 @@ window.guardarVenta = async () => {
 window.verVentaDetalle = (docId) => {
     const v = todasLasVentas.find(item => item.id === docId);
     if (!v) return alert("Venta no encontrada.");
+    ventaActualEnModalId = docId;
     const d = v.data;
 
     const fechaTxt = d.fecha ? new Date(d.fecha.seconds * 1000).toLocaleString('es-GT') : (d.fechaVentaPersonalizada || 'N/A');
@@ -3212,7 +3247,7 @@ window.verVentaDetalle = (docId) => {
                 <tbody>
                     ${d.items.map(it => `
                         <tr style="border-bottom:1px solid #eee;">
-                            <td style="padding:8px;"><strong>${it.nombre}</strong> ${it.presentacion !== 'N/A' ? `(${it.presentacion})` : ''}</td>
+                            <td style="padding:8px;"><strong>${normalizarNombreVinoGuayaba(it.nombre)}</strong> ${it.presentacion !== 'N/A' ? `(${it.presentacion})` : ''}</td>
                             <td style="padding:8px; font-size:0.8rem; color:#555;">${it.loteInfo || '-'}</td>
                             <td style="padding:8px; text-align:right;">${it.cantidad} ${it.unidad}</td>
                             <td style="padding:8px; text-align:right;">Q ${(it.precio||0).toFixed(2)}</td>
@@ -3224,7 +3259,7 @@ window.verVentaDetalle = (docId) => {
         `;
     } else {
         // Venta clásica de un solo producto
-        const nombreProd = preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].nombre : d.tipo;
+        const nombreProd = normalizarNombreVinoGuayaba(preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].nombre : d.tipo);
         const unidad = preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].unidad : '';
         itemsHTML = `
             <table style="width:100%; border-collapse:collapse; margin-top:1rem; font-size:0.9rem;">
@@ -3823,13 +3858,13 @@ function renderTablaVentas() {
 
             if (d.items.length === 1) {
                 const it = d.items[0];
-                nombreProdHTML = `<strong>${it.nombre}</strong> ${it.presentacion !== 'N/A' ? `<span class="cart-badge">${it.presentacion}</span>` : ''}`;
+                nombreProdHTML = `<strong>${normalizarNombreVinoGuayaba(it.nombre)}</strong> ${it.presentacion !== 'N/A' ? `<span class="cart-badge">${it.presentacion}</span>` : ''}`;
                 loteInfoHTML = `<span style="font-size:0.75rem;">${it.loteInfo || '-'}</span>`;
                 cantidadHTML = `${it.cantidad} ${it.unidad}`;
             } else {
                 nombreProdHTML = `<div style="display:flex; flex-direction:column; gap:2px;">
                     <span class="badge-multi-items">📦 ${d.items.length} productos</span>
-                    <small style="color:#555;">${d.items.map(it => it.nombre).join(', ').substring(0, 40)}...</small>
+                    <small style="color:#555;">${d.items.map(it => normalizarNombreVinoGuayaba(it.nombre)).join(', ').substring(0, 45)}...</small>
                 </div>`;
                 const lotes = d.items.filter(it => it.loteDocId).map(it => it.loteInfo);
                 loteInfoHTML = lotes.length > 0 ? `<span style="font-size:0.75rem;">${lotes.join('<br>')}</span>` : '-';
@@ -3837,7 +3872,7 @@ function renderTablaVentas() {
             }
         } else {
             // Venta tradicional de un solo producto
-            const nombreProd = preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].nombre : d.tipo;
+            const nombreProd = normalizarNombreVinoGuayaba(preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].nombre : d.tipo);
             const unidad = preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].unidad : '';
             nombreProdHTML = `<strong>${nombreProd}</strong> ${d.presentacion && d.presentacion !== 'N/A' ? `<span class="cart-badge">${d.presentacion}</span>` : ''}`;
             loteInfoHTML = `<span style="font-size:0.75rem;">${d.loteInfo || '-'}</span>`;
@@ -3851,17 +3886,19 @@ function renderTablaVentas() {
         } else {
             estadoBadge = '<span class="pago-badge pago-pagado">🟢 PAGADO</span>';
         }
+        const pdfTitle = d.estadoPago === 'pendiente' ? 'Descargar PDF Estado de Cuenta Pendiente' : 'Descargar Comprobante de Venta PDF';
         
         tbody.innerHTML += `<tr>
             <td>${f}</td>
             <td class="cliente-nota" title="${(d.notas||'').replace(/"/g,'&quot;')}">${clienteNotasHTML}</td>
             <td>${nombreProdHTML}</td>
             <td>${loteInfoHTML}</td>
-            <td>${cantidadHTML}</td>
-            <td><strong>Q ${totalMonto.toFixed(2)}</strong></td>
+            <td style="text-align:center;">${cantidadHTML}</td>
+            <td style="text-align:right;"><strong>Q ${totalMonto.toFixed(2)}</strong></td>
             <td>${d.pago || 'Efectivo'}</td>
             <td>${estadoBadge}</td>
-            <td class="actions-cell">
+            <td class="actions-cell" style="white-space:nowrap;">
+                <button class="btn btn-xs btn-pdf" title="${pdfTitle}" onclick="generarPDFVenta('${docId}')">📄 PDF</button>
                 <button class="btn btn-xs btn-view" title="Ver detalle completo" onclick="verVentaDetalle('${docId}')">👁️</button>
                 <button class="btn btn-xs btn-edit" title="Editar venta" onclick="editarVenta('${docId}')">✏️</button>
                 <button class="btn btn-xs btn-danger" title="Eliminar venta" onclick="eliminarVenta('${docId}')">🗑️</button>
@@ -5986,8 +6023,8 @@ window.actualizarTopProductosDashboard = function() {
         const d = v.data;
         if (d.items && Array.isArray(d.items) && d.items.length > 0) {
             d.items.forEach(it => {
-                let nombre = it.nombre || it.tipo || 'Producto';
-                if (it.presentacion && it.presentacion !== '-' && !nombre.toLowerCase().includes(it.presentacion.toLowerCase())) {
+                let nombre = normalizarNombreVinoGuayaba(it.nombre || it.tipo || 'Producto');
+                if (it.presentacion && it.presentacion !== '-' && it.presentacion !== 'N/A' && !nombre.toLowerCase().includes(it.presentacion.toLowerCase())) {
                     nombre += ` (${it.presentacion})`;
                 }
                 const unidad = it.unidad || (preciosListaActual[it.tipo] ? preciosListaActual[it.tipo].unidad : 'un.');
@@ -6002,8 +6039,8 @@ window.actualizarTopProductosDashboard = function() {
                 granTotalVentas += sub;
             });
         } else {
-            let nombre = preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].nombre : (d.tipo || 'Café');
-            if (d.presentacion && d.presentacion !== '-' && !nombre.toLowerCase().includes(d.presentacion.toLowerCase())) {
+            let nombre = normalizarNombreVinoGuayaba(preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].nombre : (d.tipo || 'Café'));
+            if (d.presentacion && d.presentacion !== '-' && d.presentacion !== 'N/A' && !nombre.toLowerCase().includes(d.presentacion.toLowerCase())) {
                 nombre += ` (${d.presentacion})`;
             }
             const unidad = preciosListaActual[d.tipo] ? preciosListaActual[d.tipo].unidad : 'un.';
@@ -6296,7 +6333,7 @@ function renderizarGridsInventarioDashboard() {
             { clave: "Pergamino", label: "🌾 Café Pergamino", unidad: "lb" }
         ],
         "Miel": [],
-        "Licor de Guayaba": [],
+        "Vino de Guayaba": [],
         "Insumos": []
     };
 
@@ -6351,7 +6388,7 @@ function renderTablaInventario() {
     }
 
     let countBajos = 0;
-    const catCounts = { "Café": 0, "Miel": 0, "Licor de Guayaba": 0, "Insumos": 0 };
+    const catCounts = { "Café": 0, "Miel": 0, "Vino de Guayaba": 0, "Insumos": 0 };
 
     todosLosItemsInventario.forEach(item => {
         const v = item.data;
@@ -6369,8 +6406,8 @@ function renderTablaInventario() {
     if (elCafe) elCafe.innerText = catCounts["Café"];
     const elMiel = document.getElementById('inv-cat-cnt-miel');
     if (elMiel) elMiel.innerText = catCounts["Miel"];
-    const elLicor = document.getElementById('inv-cat-cnt-licor');
-    if (elLicor) elLicor.innerText = catCounts["Licor de Guayaba"];
+    const elVino = document.getElementById('inv-cat-cnt-vino');
+    if (elVino) elVino.innerText = catCounts["Vino de Guayaba"];
     const elInsumos = document.getElementById('inv-cat-cnt-insumos');
     if (elInsumos) elInsumos.innerText = catCounts["Insumos"];
 
@@ -7868,11 +7905,14 @@ function actualizarSelectClientesVenta(selectedId = null) {
     const selVenta = document.getElementById('venta-cliente-id');
     const selEdit = document.getElementById('ev-cliente-id');
     const selPed = document.getElementById('ped-cliente-id');
+    const selCot = document.getElementById('cot-cliente-id');
 
-    const generarOpciones = (actualSel, esObligatorio = false) => {
-        let opts = esObligatorio 
-            ? `<option value="">-- Seleccionar Cliente Registrado --</option>` 
-            : `<option value="">-- Seleccionar Cliente Registrado (Opcional) --</option>`;
+    const generarOpciones = (actualSel, esObligatorio = false, placeholderCustom = null) => {
+        let opts = placeholderCustom
+            ? `<option value="">${placeholderCustom}</option>`
+            : (esObligatorio
+                ? `<option value="">-- Seleccionar Cliente Registrado --</option>`
+                : `<option value="">-- Seleccionar Cliente Registrado (Opcional) --</option>`);
         todosLosClientes.forEach(c => {
             const nom = c.data.nombre || 'Sin Nombre';
             const tel = c.data.telefono ? ` (${c.data.telefono})` : '';
@@ -7903,6 +7943,11 @@ function actualizarSelectClientesVenta(selectedId = null) {
             selPed.value = selectedId;
             if (typeof window.onClienteSeleccionadoPedido === 'function') window.onClienteSeleccionadoPedido();
         }
+    }
+
+    if (selCot) {
+        const valActualCot = selCot.value;
+        selCot.innerHTML = generarOpciones(valActualCot, false, '-- Escribir prospecto manualmente --');
     }
 }
 
@@ -17308,6 +17353,1053 @@ window.generarPDFReporteClima = () => {
 
     doc.save(`Reporte_Clima_LosRobles_${anioClimaSeleccionado}.pdf`);
     alert("✅ Reporte meteorológico en PDF descargado exitosamente.");
+};
+
+// =========================================================================
+// --- HELPER DE LOGO PARA PDFs + PDF DE VENTAS + MÓDULO DE COTIZACIONES ---
+// =========================================================================
+
+async function obtenerLogoBase64ForPDF() {
+    if (cachedLogoBase64PDF) return cachedLogoBase64PDF;
+
+    const convertirImgADataUrl = (img) => {
+        try {
+            const canvas = document.createElement('canvas');
+            const w = img.naturalWidth || img.width || 200;
+            const h = img.naturalHeight || img.height || 200;
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            return { dataUrl: canvas.toDataURL('image/jpeg', 0.92), width: w, height: h };
+        } catch (e) {
+            return null;
+        }
+    };
+
+    // 1. Intentar reutilizar el logo ya cargado en el DOM (sidebar, top-bar o auth)
+    const imgsDOM = document.querySelectorAll('.sidebar-logo-img, .top-bar-logo-img, .auth-logo-img');
+    for (const img of imgsDOM) {
+        if (img && img.complete && img.naturalWidth > 0) {
+            const res = convertirImgADataUrl(img);
+            if (res) {
+                cachedLogoBase64PDF = res;
+                return res;
+            }
+        }
+    }
+
+    // 2. Fallback: intentar cargar desde rutas posibles
+    const rutas = ['public/images/logo.jpg', './public/images/logo.jpg', '/images/logo.jpg', 'images/logo.jpg'];
+    for (const src of rutas) {
+        const loaded = await new Promise((resolve) => {
+            const tmp = new Image();
+            tmp.crossOrigin = 'anonymous';
+            tmp.onload = () => resolve(convertirImgADataUrl(tmp));
+            tmp.onerror = () => resolve(null);
+            tmp.src = src;
+        });
+        if (loaded) {
+            cachedLogoBase64PDF = loaded;
+            return loaded;
+        }
+    }
+    return null;
+}
+
+window.generarPDFVentaActual = () => {
+    if (!ventaActualEnModalId) return alert("No hay venta seleccionada.");
+    window.generarPDFVenta(ventaActualEnModalId);
+};
+
+window.generarPDFVenta = async (docId) => {
+    const v = todasLasVentas.find(item => item.id === docId);
+    if (!v) return alert("Venta no encontrada.");
+    const d = v.data;
+
+    const jsPDFClass = getJsPDF();
+    if (!jsPDFClass) return alert("Librería jsPDF no disponible.");
+    const docPdf = new jsPDFClass({ orientation: "portrait", unit: "mm", format: "letter" });
+
+    const logo = await obtenerLogoBase64ForPDF();
+    const esPendiente = d.estadoPago === 'pendiente';
+
+    // Encabezado con Logo
+    docPdf.setFillColor(44, 94, 46);
+    docPdf.rect(0, 0, 216, 30, 'F');
+
+    let titleX = 14;
+    if (logo && logo.dataUrl) {
+        docPdf.setFillColor(255, 255, 255);
+        docPdf.roundedRect(12, 4, 22, 22, 3, 3, 'F');
+        const ratio = logo.width / logo.height;
+        const drawH = 19;
+        const drawW = Math.min(19, drawH * ratio);
+        const offsetX = 12 + (22 - drawW) / 2;
+        const offsetY = 4 + (22 - drawH) / 2;
+        docPdf.addImage(logo.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH);
+        titleX = 39;
+    }
+
+    docPdf.setTextColor(212, 175, 55);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(16);
+    docPdf.text("FINCA LOS ROBLES", titleX, 12);
+
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.text(esPendiente ? "ESTADO DE CUENTA - SALDO PENDIENTE" : "COMPROBANTE DE VENTA", titleX, 19);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(8);
+    docPdf.text("Café de Especialidad • Miel Pura • Vino de Guayaba", titleX, 25);
+
+    const fechaVentaObj = d.fecha && d.fecha.seconds
+        ? new Date(d.fecha.seconds * 1000)
+        : (d.fechaVentaPersonalizada ? new Date(d.fechaVentaPersonalizada + 'T12:00:00') : new Date());
+    const fechaTxt = d.fechaVentaPersonalizada || fechaVentaObj.toLocaleDateString('es-GT');
+    const folioVenta = `VTA-${docId.slice(-6).toUpperCase()}`;
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(9);
+    docPdf.text(`REF: ${folioVenta}`, 202, 12, { align: "right" });
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(8.5);
+    docPdf.text(`Fecha Venta: ${fechaTxt}`, 202, 18, { align: "right" });
+    docPdf.text(`Emitido: ${new Date().toLocaleDateString('es-GT')}`, 202, 24, { align: "right" });
+
+    let y = 37;
+
+    // Obtener ficha de cliente vinculada si existe
+    const cliObj = d.clienteId ? todosLosClientes.find(c => c.id === d.clienteId) : null;
+    const cliData = cliObj ? cliObj.data : {};
+    const cliNombre = d.clienteNombre || cliData.nombre || 'Cliente Particular';
+    const cliNit = cliData.nit || 'CF';
+    const cliTel = cliData.telefono || 'No especificado';
+    const cliDir = cliData.direccion || 'No especificada';
+    const cliEmail = cliData.email || '';
+
+    // Banner de Estado de Cuenta
+    if (esPendiente) {
+        docPdf.setFillColor(254, 242, 242);
+        docPdf.setDrawColor(220, 38, 38);
+        docPdf.roundedRect(14, y, 188, 11, 2, 2, 'FD');
+        docPdf.setTextColor(185, 28, 28);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(10);
+        docPdf.text("ESTADO: PENDIENTE DE PAGO", 19, y + 7);
+        const totalPend = d.total !== undefined ? Number(d.total) : (Number(d.cantidad || 0) * Number(d.precio || 0));
+        docPdf.text(`SALDO POR CANCELAR: Q ${totalPend.toFixed(2)}`, 197, y + 7, { align: "right" });
+    } else {
+        docPdf.setFillColor(240, 253, 244);
+        docPdf.setDrawColor(22, 163, 74);
+        docPdf.roundedRect(14, y, 188, 11, 2, 2, 'FD');
+        docPdf.setTextColor(21, 128, 61);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(10);
+        docPdf.text(`ESTADO: PAGADO (${d.pago || 'Efectivo'})`, 19, y + 7);
+    }
+
+    y += 16;
+
+    // Caja Datos del Cliente
+    const tieneNotas = Boolean(d.notas && d.notas !== cliNombre);
+    const boxH = tieneNotas ? 36 : 30;
+    docPdf.setFillColor(247, 247, 242);
+    docPdf.setDrawColor(210, 214, 200);
+    docPdf.roundedRect(14, y, 188, boxH, 3, 3, 'FD');
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.setTextColor(44, 94, 46);
+    docPdf.text("DATOS DEL CLIENTE", 18, y + 7);
+
+    docPdf.setFontSize(9);
+    docPdf.setTextColor(40, 40, 40);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Cliente:", 18, y + 14);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(cliNombre.toUpperCase().slice(0, 52), 38, y + 14);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("NIT:", 142, y + 14);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(cliNit), 153, y + 14);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Teléfono:", 18, y + 20);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(cliTel), 38, y + 20);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Método Pago:", 125, y + 20);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(d.pago || 'Efectivo'), 153, y + 20);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Dirección:", 18, y + 26);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(cliDir).slice(0, 72) + (cliEmail ? ` | ${cliEmail}` : ''), 38, y + 26);
+
+    if (tieneNotas) {
+        docPdf.setFont("helvetica", "bold");
+        docPdf.text("Notas:", 18, y + 32);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.text(String(d.notas).slice(0, 88), 38, y + 32);
+    }
+
+    y += boxH + 8;
+
+    // Preparar lista de ítems (compatible con multi-producto y venta clásica)
+    let itemsList = [];
+    if (d.items && Array.isArray(d.items) && d.items.length > 0) {
+        itemsList = d.items.map(it => ({
+            nombre: normalizarNombreVinoGuayaba(it.nombre || it.tipo || 'Producto'),
+            detalle: `${it.presentacion && it.presentacion !== 'N/A' ? it.presentacion : ''}${it.loteInfo && it.loteInfo !== 'N/A' ? (it.presentacion && it.presentacion !== 'N/A' ? ' • ' : '') + it.loteInfo : ''}` || '-',
+            cantidad: Number(it.cantidad) || 0,
+            unidad: it.unidad || 'un.',
+            precio: Number(it.precio) || 0,
+            subtotal: it.subtotal !== undefined ? Number(it.subtotal) : (Number(it.cantidad || 0) * Number(it.precio || 0))
+        }));
+    } else {
+        const metaProd = preciosListaActual[d.tipo] || {};
+        itemsList = [{
+            nombre: normalizarNombreVinoGuayaba(metaProd.nombre || d.tipo || 'Producto'),
+            detalle: `${d.presentacion && d.presentacion !== 'N/A' ? d.presentacion : ''}${d.loteInfo && d.loteInfo !== 'N/A' ? ' • ' + d.loteInfo : ''}` || '-',
+            cantidad: Number(d.cantidad) || 0,
+            unidad: metaProd.unidad || 'un.',
+            precio: Number(d.precio) || 0,
+            subtotal: Number(d.cantidad || 0) * Number(d.precio || 0)
+        }];
+    }
+
+    const dibujarHeaderTablaVenta = (currY) => {
+        docPdf.setFillColor(44, 94, 46);
+        docPdf.rect(14, currY, 188, 7.5, 'F');
+        docPdf.setTextColor(255, 255, 255);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(8.5);
+        docPdf.text("#", 17, currY + 5);
+        docPdf.text("PRODUCTO / DESCRIPCIÓN", 25, currY + 5);
+        docPdf.text("CANTIDAD", 132, currY + 5, { align: "center" });
+        docPdf.text("P. UNIT.", 165, currY + 5, { align: "right" });
+        docPdf.text("SUBTOTAL", 199, currY + 5, { align: "right" });
+    };
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.setTextColor(44, 94, 46);
+    docPdf.text("DETALLE DE PRODUCTOS ENTREGADOS", 14, y);
+    y += 4;
+    dibujarHeaderTablaVenta(y);
+    y += 8;
+
+    let totalCalculado = 0;
+    itemsList.forEach((it, idx) => {
+        const descLinea = it.detalle && it.detalle !== '-' ? `${it.nombre} (${it.detalle})` : it.nombre;
+        const lineas = docPdf.splitTextToSize(descLinea, 92);
+        const rowH = Math.max(7, lineas.length * 4.5 + 2.5);
+
+        if (y + rowH > 235) {
+            docPdf.addPage();
+            y = 18;
+            dibujarHeaderTablaVenta(y);
+            y += 8;
+        }
+
+        if (idx % 2 === 1) {
+            docPdf.setFillColor(248, 250, 245);
+            docPdf.rect(14, y - 0.5, 188, rowH, 'F');
+        }
+
+        docPdf.setTextColor(40, 40, 40);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.setFontSize(8.5);
+        docPdf.text(String(idx + 1), 17, y + 4.5);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.text(lineas, 25, y + 4.5);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.text(`${it.cantidad.toFixed(it.cantidad % 1 === 0 ? 0 : 2)} ${it.unidad}`, 132, y + 4.5, { align: "center" });
+        docPdf.text(`Q ${it.precio.toFixed(2)}`, 165, y + 4.5, { align: "right" });
+        docPdf.setFont("helvetica", "bold");
+        docPdf.text(`Q ${it.subtotal.toFixed(2)}`, 199, y + 4.5, { align: "right" });
+
+        docPdf.setDrawColor(230, 230, 225);
+        docPdf.line(14, y + rowH - 0.5, 202, y + rowH - 0.5);
+
+        totalCalculado += it.subtotal;
+        y += rowH;
+    });
+
+    const totalFinal = d.total !== undefined ? Number(d.total) : totalCalculado;
+    y += 6;
+
+    // Caja de Total
+    if (y + 35 > 265) {
+        docPdf.addPage();
+        y = 20;
+    }
+    docPdf.setFillColor(esPendiente ? 185 : 44, esPendiente ? 28 : 94, esPendiente ? 28 : 46);
+    docPdf.roundedRect(122, y, 80, 16, 3, 3, 'F');
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(8.5);
+    docPdf.text(esPendiente ? "SALDO TOTAL PENDIENTE:" : "TOTAL PAGADO:", 127, y + 6);
+    docPdf.setTextColor(255, 235, 130);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(13);
+    docPdf.text(`Q ${totalFinal.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 197, y + 12.5, { align: "right" });
+
+    y += 24;
+
+    // Nota informativa al pie
+    docPdf.setFillColor(249, 250, 251);
+    docPdf.setDrawColor(226, 232, 240);
+    docPdf.roundedRect(14, y, 188, 18, 2, 2, 'FD');
+    docPdf.setTextColor(71, 85, 105);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(8.5);
+    docPdf.text(esPendiente ? "NOTA DE COBRO / ESTADO DE CUENTA:" : "AGRADECIMIENTO:", 18, y + 6);
+    docPdf.setFont("helvetica", "normal");
+    const msgPie = esPendiente
+        ? "Estimado cliente, adjuntamos el detalle de los productos entregados que se encuentran pendientes de cancelación. Por favor confirmar su pago con Finca Los Robles."
+        : "Gracias por su compra y preferencia. Finca Los Robles — Productos artesanales de calidad.";
+    docPdf.text(docPdf.splitTextToSize(msgPie, 178), 18, y + 11);
+
+    docPdf.setFontSize(7.5);
+    docPdf.setTextColor(130, 130, 130);
+    docPdf.text(`Finca Los Robles • Documento generado el ${new Date().toLocaleString('es-GT')}`, 108, 268, { align: "center" });
+
+    const cliSlug = cliNombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Cliente';
+    const prefArchivo = esPendiente ? 'EstadoCuenta_Pendiente' : 'Comprobante_Venta';
+    docPdf.save(`${prefArchivo}_${cliSlug}_${folioVenta}.pdf`);
+};
+
+// =========================================================================
+// --- MÓDULO DE COTIZACIONES COMERCIALES (EMPRESAS / SUMINISTRO MENSUAL) ---
+// =========================================================================
+
+function generarFolioCotizacion() {
+    const yyyy = new Date().getFullYear();
+    const num = (todasLasCotizaciones?.length || 0) + 1;
+    return `COT-${yyyy}-${String(num).padStart(3, '0')}`;
+}
+
+window.recalcularVigenciaCotizacion = () => {
+    const fEmisionEl = document.getElementById('cot-fecha-emision');
+    const diasEl = document.getElementById('cot-vigencia-dias');
+    const fValidaEl = document.getElementById('cot-fecha-valida');
+    if (!fEmisionEl || !diasEl || !fValidaEl) return;
+
+    if (!fEmisionEl.value) {
+        fEmisionEl.value = new Date().toISOString().split('T')[0];
+    }
+    const base = new Date(fEmisionEl.value + 'T12:00:00');
+    const dias = parseInt(diasEl.value, 10) || 30;
+    base.setDate(base.getDate() + dias);
+    fValidaEl.value = base.toISOString().split('T')[0];
+};
+
+window.inicializarModuloCotizaciones = () => {
+    sincronizarSelectoresProductos();
+    actualizarSelectClientesVenta();
+    const fEmisionEl = document.getElementById('cot-fecha-emision');
+    const folioEl = document.getElementById('cot-folio');
+    if (fEmisionEl && !fEmisionEl.value) {
+        fEmisionEl.value = new Date().toISOString().split('T')[0];
+        window.recalcularVigenciaCotizacion();
+    }
+    if (folioEl && !folioEl.value) {
+        folioEl.value = generarFolioCotizacion();
+    }
+    window.onCotizacionProdTipoChange();
+    window.renderCarritoCotizacion();
+    renderTablaCotizaciones();
+    actualizarKPIsCotizaciones();
+};
+
+async function cargarCotizaciones() {
+    try {
+        let snap;
+        try {
+            snap = await getDocs(query(collection(db, "cotizaciones"), orderBy("fechaCreacion", "desc")));
+        } catch (e) {
+            snap = await getDocs(collection(db, "cotizaciones"));
+        }
+        todasLasCotizaciones = [];
+        snap.forEach(d => {
+            todasLasCotizaciones.push({ id: d.id, data: d.data() });
+        });
+        todasLasCotizaciones.sort((a, b) => {
+            const fa = a.data.fechaEmision || '';
+            const fb = b.data.fechaEmision || '';
+            return fb.localeCompare(fa);
+        });
+        renderTablaCotizaciones();
+        actualizarKPIsCotizaciones();
+    } catch (e) {
+        console.warn("Error cargando cotizaciones:", e);
+    }
+}
+
+window.onClienteSeleccionadoCotizacion = () => {
+    const cid = document.getElementById('cot-cliente-id')?.value;
+    if (!cid) return;
+    const cli = todosLosClientes.find(c => c.id === cid);
+    if (!cli) return;
+    const d = cli.data;
+    document.getElementById('cot-empresa').value = d.nombre || '';
+    document.getElementById('cot-nit').value = d.nit || 'CF';
+    document.getElementById('cot-telefono').value = d.telefono || '';
+    document.getElementById('cot-email').value = d.email || '';
+    document.getElementById('cot-direccion').value = d.direccion || '';
+    if (!document.getElementById('cot-contacto').value && d.notas) {
+        document.getElementById('cot-contacto').value = '';
+    }
+};
+
+window.onCotizacionProdTipoChange = () => {
+    const tipo = document.getElementById('cot-prod-tipo')?.value || 'Tostado';
+    const isCustom = tipo === '__PERSONALIZADO__';
+    const isTostado = tipo === 'Tostado';
+
+    const customGrp = document.getElementById('cot-prod-custom-group');
+    const presGrp = document.getElementById('cot-prod-presentacion-group');
+    const uniInp = document.getElementById('cot-prod-unidad');
+    const precInp = document.getElementById('cot-prod-precio');
+
+    if (customGrp) customGrp.style.display = isCustom ? 'flex' : 'none';
+    if (presGrp) presGrp.style.display = isTostado ? 'flex' : 'none';
+
+    if (!isCustom) {
+        const meta = inferirMetaProducto(tipo, preciosListaActual[tipo]);
+        if (uniInp) uniInp.value = meta.unidad || 'unidad';
+        if (precInp) precInp.value = meta.precio !== undefined ? meta.precio : 0;
+    } else {
+        if (uniInp && !uniInp.value) uniInp.value = 'unidad';
+    }
+};
+
+window.agregarItemACotizacion = () => {
+    const tipo = document.getElementById('cot-prod-tipo').value;
+    const isCustom = tipo === '__PERSONALIZADO__';
+    const isTostado = tipo === 'Tostado';
+
+    let nombre = '';
+    if (isCustom) {
+        nombre = (document.getElementById('cot-prod-custom-nombre').value || '').trim();
+        if (!nombre) return alert("⚠️ Ingresa el nombre del producto o combo personalizado.");
+    } else {
+        const meta = inferirMetaProducto(tipo, preciosListaActual[tipo]);
+        nombre = meta.nombre;
+    }
+
+    const presentacion = isTostado ? document.getElementById('cot-prod-presentacion').value : 'N/A';
+    const cantidad = parseFloat(document.getElementById('cot-prod-cantidad').value) || 0;
+    const unidad = (document.getElementById('cot-prod-unidad').value || 'unidad').trim();
+    const precio = parseFloat(document.getElementById('cot-prod-precio').value) || 0;
+    const descripcion = (document.getElementById('cot-prod-desc').value || '').trim();
+
+    if (cantidad <= 0) return alert("⚠️ La cantidad debe ser mayor a 0.");
+    if (precio < 0) return alert("⚠️ El precio unitario no puede ser negativo.");
+
+    carritoCotizacion.push({
+        id: 'cot_it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        tipo: isCustom ? 'Personalizado' : tipo,
+        nombre,
+        presentacion,
+        cantidad,
+        unidad,
+        precio,
+        descripcion,
+        subtotal: cantidad * precio
+    });
+
+    if (isCustom) document.getElementById('cot-prod-custom-nombre').value = '';
+    document.getElementById('cot-prod-desc').value = '';
+    window.renderCarritoCotizacion();
+};
+
+window.quitarItemCotizacion = (itemId) => {
+    carritoCotizacion = carritoCotizacion.filter(it => it.id !== itemId);
+    window.renderCarritoCotizacion();
+};
+
+window.renderCarritoCotizacion = () => {
+    const tbody = document.getElementById('cotizacion-items-body');
+    const totalDisp = document.getElementById('cot-total-display');
+    const desgloseEl = document.getElementById('cot-desglose-subtotal');
+    const resumenLbl = document.getElementById('cot-items-resumen-lbl');
+    const freqLbl = document.getElementById('cot-frecuencia-resumen');
+    if (!tbody) return;
+
+    const frecuencia = document.getElementById('cot-frecuencia')?.value || 'Mensual';
+    if (freqLbl) {
+        freqLbl.innerText = frecuencia === 'Única'
+            ? 'Total Cotización:'
+            : `Total Suministro ${frecuencia}:`;
+    }
+
+    if (carritoCotizacion.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:1.5rem; color:#888;">📑 Agrega productos arriba para armar la propuesta comercial.</td></tr>`;
+        if (totalDisp) totalDisp.innerText = 'Q 0.00';
+        if (desgloseEl) desgloseEl.innerText = 'Subtotal: Q 0.00 | Descuento: Q 0.00';
+        if (resumenLbl) resumenLbl.innerText = '0 productos cotizados';
+        return;
+    }
+
+    let subtotal = 0;
+    tbody.innerHTML = carritoCotizacion.map((it, idx) => {
+        const sub = (Number(it.cantidad) || 0) * (Number(it.precio) || 0);
+        it.subtotal = sub;
+        subtotal += sub;
+        const presBadge = it.presentacion && it.presentacion !== 'N/A' ? `<span class="cart-badge">${it.presentacion}</span>` : '';
+        const descTxt = it.descripcion ? `<br><small style="color:#64748b;">${it.descripcion}</small>` : '';
+        return `<tr>
+            <td>${idx + 1}</td>
+            <td><strong>${normalizarNombreVinoGuayaba(it.nombre)}</strong> ${presBadge}${descTxt}</td>
+            <td style="text-align:center;"><strong>${it.cantidad}</strong></td>
+            <td>${it.unidad}</td>
+            <td style="text-align:right;">Q ${Number(it.precio).toFixed(2)}</td>
+            <td style="text-align:right;"><strong>Q ${sub.toFixed(2)}</strong></td>
+            <td style="text-align:center;">
+                <button type="button" class="btn btn-xs btn-danger" onclick="quitarItemCotizacion('${it.id}')">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
+
+    const descPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('cot-descuento-pct')?.value) || 0));
+    const descMonto = subtotal * (descPct / 100);
+    const total = Math.max(0, subtotal - descMonto);
+
+    if (totalDisp) totalDisp.innerText = 'Q ' + total.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (desgloseEl) desgloseEl.innerText = `Subtotal: Q ${subtotal.toFixed(2)} | Descuento (${descPct}%): -Q ${descMonto.toFixed(2)}`;
+    if (resumenLbl) resumenLbl.innerText = `${carritoCotizacion.length} producto(s) cotizados`;
+};
+
+window.limpiarFormCotizacion = (enfocar = false) => {
+    document.getElementById('cot-edit-id').value = '';
+    const banner = document.getElementById('banner-edicion-cotizacion');
+    if (banner) banner.style.display = 'none';
+
+    document.getElementById('cot-folio').value = generarFolioCotizacion();
+    document.getElementById('cot-fecha-emision').value = new Date().toISOString().split('T')[0];
+    document.getElementById('cot-vigencia-dias').value = '30';
+    window.recalcularVigenciaCotizacion();
+    document.getElementById('cot-frecuencia').value = 'Mensual';
+    document.getElementById('cot-cliente-id').value = '';
+    document.getElementById('cot-empresa').value = '';
+    document.getElementById('cot-contacto').value = '';
+    document.getElementById('cot-nit').value = '';
+    document.getElementById('cot-telefono').value = '';
+    document.getElementById('cot-email').value = '';
+    document.getElementById('cot-direccion').value = '';
+    document.getElementById('cot-descuento-pct').value = '0';
+    document.getElementById('cot-estado').value = 'enviada';
+    document.getElementById('cot-condiciones').value =
+        '• Precios expresados en Quetzales (Q).\n' +
+        '• Entregas mensuales programadas según calendario coordinado con la empresa.\n' +
+        '• Producto recién tostado / empacado bajo pedido para máxima frescura.\n' +
+        '• Forma de pago: Contado, transferencia bancaria o crédito 15 días previa autorización.';
+
+    carritoCotizacion = [];
+    window.renderCarritoCotizacion();
+    if (enfocar) document.getElementById('cot-empresa')?.focus();
+};
+
+window.guardarCotizacion = async (descargarPDF = false) => {
+    const empresa = (document.getElementById('cot-empresa').value || '').trim();
+    if (!empresa) return alert("⚠️ Ingresa el nombre de la empresa o cliente prospecto.");
+    if (carritoCotizacion.length === 0) {
+        return alert("⚠️ Agrega al menos un producto a la cotización antes de guardar.");
+    }
+
+    const editId = document.getElementById('cot-edit-id').value || '';
+    const folio = (document.getElementById('cot-folio').value || '').trim() || generarFolioCotizacion();
+    const fechaEmision = document.getElementById('cot-fecha-emision').value || new Date().toISOString().split('T')[0];
+    const vigenciaDias = parseInt(document.getElementById('cot-vigencia-dias').value, 10) || 30;
+    const fechaValida = document.getElementById('cot-fecha-valida').value || '';
+    const frecuencia = document.getElementById('cot-frecuencia').value || 'Mensual';
+    const clienteId = document.getElementById('cot-cliente-id').value || null;
+    const contacto = (document.getElementById('cot-contacto').value || '').trim();
+    const nit = (document.getElementById('cot-nit').value || '').trim() || 'CF';
+    const telefono = (document.getElementById('cot-telefono').value || '').trim();
+    const email = (document.getElementById('cot-email').value || '').trim();
+    const direccion = (document.getElementById('cot-direccion').value || '').trim();
+    const descuentoPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('cot-descuento-pct').value) || 0));
+    const estado = document.getElementById('cot-estado').value || 'enviada';
+    const condiciones = (document.getElementById('cot-condiciones').value || '').trim();
+
+    const subtotal = carritoCotizacion.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+    const descuentoMonto = subtotal * (descuentoPct / 100);
+    const total = Math.max(0, subtotal - descuentoMonto);
+
+    const payload = {
+        folio,
+        fechaEmision,
+        vigenciaDias,
+        fechaValida,
+        frecuencia,
+        clienteId,
+        empresa,
+        contacto,
+        nit,
+        telefono,
+        email,
+        direccion,
+        items: carritoCotizacion.map(it => ({ ...it })),
+        subtotal,
+        descuentoPct,
+        descuentoMonto,
+        total,
+        estado,
+        condiciones,
+        fechaActualizacion: serverTimestamp()
+    };
+
+    try {
+        let savedId = editId;
+        if (editId) {
+            await updateDoc(doc(db, "cotizaciones", editId), payload);
+        } else {
+            payload.fechaCreacion = serverTimestamp();
+            const docRef = await addDoc(collection(db, "cotizaciones"), payload);
+            savedId = docRef.id;
+        }
+        await cargarCotizaciones();
+        if (descargarPDF) {
+            await window.generarPDFCotizacion(savedId);
+        } else {
+            alert(`✅ Cotización ${folio} guardada correctamente.`);
+        }
+        window.limpiarFormCotizacion(false);
+    } catch (e) {
+        alert("❌ Error guardando cotización: " + e.message);
+    }
+};
+
+window.filtrarCotizaciones = (estado, btnEl) => {
+    filtroCotizacionesActual = estado || 'todas';
+    document.querySelectorAll('#cot-filtros-bar .filter-btn').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderTablaCotizaciones();
+};
+
+function actualizarKPIsCotizaciones() {
+    let pend = 0;
+    let mensualesCount = 0;
+    let mensualesMonto = 0;
+    let aprobCount = 0;
+    let aprobMonto = 0;
+
+    todasLasCotizaciones.forEach(c => {
+        const d = c.data;
+        const tot = Number(d.total) || 0;
+        if (d.estado === 'enviada') pend++;
+        if (d.estado === 'aprobada') {
+            aprobCount++;
+            aprobMonto += tot;
+        }
+        if (d.frecuencia === 'Mensual') {
+            mensualesCount++;
+            mensualesMonto += tot;
+        }
+    });
+
+    const elTotal = document.getElementById('kpi-cot-total');
+    if (elTotal) elTotal.innerText = todasLasCotizaciones.length;
+    const elPendSub = document.getElementById('kpi-cot-pendientes-sub');
+    if (elPendSub) elPendSub.innerText = `${pend} pendiente(s) de respuesta`;
+
+    const elMensual = document.getElementById('kpi-cot-mensual-monto');
+    if (elMensual) elMensual.innerText = 'Q ' + mensualesMonto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const elMensualSub = document.getElementById('kpi-cot-mensual-sub');
+    if (elMensualSub) elMensualSub.innerText = `${mensualesCount} propuesta(s) mensual(es)`;
+
+    const elAprob = document.getElementById('kpi-cot-aprobadas');
+    if (elAprob) elAprob.innerText = aprobCount;
+    const elAprobSub = document.getElementById('kpi-cot-aprobadas-monto');
+    if (elAprobSub) elAprobSub.innerText = 'Q ' + aprobMonto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' en propuestas cerradas';
+}
+
+function renderTablaCotizaciones() {
+    const tbody = document.getElementById('tbody-cotizaciones');
+    if (!tbody) return;
+
+    const term = (document.getElementById('cot-buscar')?.value || '').trim().toLowerCase();
+    let filtradas = todasLasCotizaciones.filter(c => {
+        const d = c.data;
+        if (filtroCotizacionesActual !== 'todas' && d.estado !== filtroCotizacionesActual) return false;
+        if (term) {
+            const hay = [d.folio, d.empresa, d.contacto, d.nit, d.telefono, d.email]
+                .filter(Boolean).join(' ').toLowerCase();
+            if (!hay.includes(term)) return false;
+        }
+        return true;
+    });
+
+    if (filtradas.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:1.5rem; color:#888;">No hay cotizaciones registradas en este filtro.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtradas.map(c => {
+        const d = c.data;
+        const itemsResumen = (d.items || []).map(it => `${it.cantidad} ${it.unidad} ${normalizarNombreVinoGuayaba(it.nombre)}`).join(', ');
+        let badgeEstado = `<span class="pago-badge" style="background:#fef3c7; color:#92400e;">🟡 Pendiente</span>`;
+        if (d.estado === 'aprobada') badgeEstado = `<span class="pago-badge pago-pagado">🟢 Aprobada</span>`;
+        else if (d.estado === 'rechazada') badgeEstado = `<span class="pago-badge pago-pendiente">🔴 Rechazada</span>`;
+
+        const badgeFreq = d.frecuencia === 'Mensual'
+            ? `<span style="background:#e0f2fe; color:#0369a1; padding:2px 7px; border-radius:10px; font-size:0.76rem; font-weight:bold;">🔁 Mensual</span>`
+            : `<span style="background:#f1f5f9; color:#475569; padding:2px 7px; border-radius:10px; font-size:0.76rem; font-weight:bold;">${d.frecuencia || 'Única'}</span>`;
+
+        return `<tr>
+            <td><strong>${d.folio || 'COT'}</strong></td>
+            <td style="font-size:0.83rem;">${d.fechaEmision || '-'}<br><small style="color:#64748b;">Válida: ${d.fechaValida || '-'}</small></td>
+            <td>
+                <strong>${d.empresa || '-'}</strong>
+                ${d.contacto ? `<br><small style="color:#475569;">Atención: ${d.contacto}</small>` : ''}
+                ${d.telefono ? `<br><small style="color:#64748b;">📞 ${d.telefono}</small>` : ''}
+            </td>
+            <td>${badgeFreq}</td>
+            <td style="font-size:0.82rem; max-width:220px;">${itemsResumen.slice(0, 85)}${itemsResumen.length > 85 ? '...' : ''}</td>
+            <td style="text-align:right;"><strong>Q ${Number(d.total || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+            <td>${badgeEstado}</td>
+            <td class="actions-cell" style="white-space:nowrap;">
+                <button type="button" class="btn btn-xs btn-pdf" title="Generar PDF con Logo" onclick="generarPDFCotizacion('${c.id}')">📄 PDF</button>
+                <button type="button" class="btn btn-xs btn-edit" title="Editar cotización" onclick="editarCotizacion('${c.id}')">✏️</button>
+                <button type="button" class="btn btn-xs btn-primary" title="Duplicar cotización" onclick="duplicarCotizacion('${c.id}')">📑</button>
+                ${d.estado !== 'aprobada' ? `<button type="button" class="btn btn-xs btn-success" title="Marcar como aprobada" onclick="cambiarEstadoCotizacion('${c.id}','aprobada')">✅</button>` : ''}
+                <button type="button" class="btn btn-xs btn-danger" title="Eliminar cotización" onclick="eliminarCotizacion('${c.id}')">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+window.renderTablaCotizaciones = renderTablaCotizaciones;
+
+window.editarCotizacion = (cotId) => {
+    const c = todasLasCotizaciones.find(x => x.id === cotId);
+    if (!c) return;
+    const d = c.data;
+    document.getElementById('cot-edit-id').value = cotId;
+    document.getElementById('cot-folio').value = d.folio || '';
+    document.getElementById('cot-fecha-emision').value = d.fechaEmision || '';
+    document.getElementById('cot-vigencia-dias').value = String(d.vigenciaDias || 30);
+    document.getElementById('cot-fecha-valida').value = d.fechaValida || '';
+    document.getElementById('cot-frecuencia').value = d.frecuencia || 'Mensual';
+    document.getElementById('cot-cliente-id').value = d.clienteId || '';
+    document.getElementById('cot-empresa').value = d.empresa || '';
+    document.getElementById('cot-contacto').value = d.contacto || '';
+    document.getElementById('cot-nit').value = d.nit || '';
+    document.getElementById('cot-telefono').value = d.telefono || '';
+    document.getElementById('cot-email').value = d.email || '';
+    document.getElementById('cot-direccion').value = d.direccion || '';
+    document.getElementById('cot-descuento-pct').value = d.descuentoPct || 0;
+    document.getElementById('cot-estado').value = d.estado || 'enviada';
+    document.getElementById('cot-condiciones').value = d.condiciones || '';
+
+    carritoCotizacion = (d.items || []).map(it => ({ ...it }));
+    window.renderCarritoCotizacion();
+
+    const banner = document.getElementById('banner-edicion-cotizacion');
+    const lblFolio = document.getElementById('banner-edicion-cot-folio');
+    if (lblFolio) lblFolio.innerText = d.folio || '';
+    if (banner) banner.style.display = 'flex';
+    document.getElementById('cotizaciones')?.scrollIntoView({ behavior: 'smooth' });
+};
+
+window.duplicarCotizacion = (cotId) => {
+    window.editarCotizacion(cotId);
+    document.getElementById('cot-edit-id').value = '';
+    const banner = document.getElementById('banner-edicion-cotizacion');
+    if (banner) banner.style.display = 'none';
+    document.getElementById('cot-folio').value = generarFolioCotizacion();
+    document.getElementById('cot-fecha-emision').value = new Date().toISOString().split('T')[0];
+    window.recalcularVigenciaCotizacion();
+    document.getElementById('cot-estado').value = 'enviada';
+    alert("📑 Cotización duplicada en el formulario. Revisa o ajusta los datos y guárdala como nueva.");
+};
+
+window.cambiarEstadoCotizacion = async (cotId, nuevoEstado) => {
+    try {
+        await updateDoc(doc(db, "cotizaciones", cotId), {
+            estado: nuevoEstado,
+            fechaActualizacion: serverTimestamp()
+        });
+        await cargarCotizaciones();
+    } catch (e) {
+        alert("Error actualizando estado: " + e.message);
+    }
+};
+
+window.eliminarCotizacion = async (cotId) => {
+    if (!confirm("⚠️ ¿Eliminar esta cotización permanentemente?")) return;
+    try {
+        await deleteDoc(doc(db, "cotizaciones", cotId));
+        await cargarCotizaciones();
+    } catch (e) {
+        alert("Error eliminando cotización: " + e.message);
+    }
+};
+
+window.generarPDFCotizacion = async (cotId) => {
+    const c = todasLasCotizaciones.find(x => x.id === cotId);
+    if (!c) return alert("Cotización no encontrada.");
+    const d = c.data;
+
+    const jsPDFClass = getJsPDF();
+    if (!jsPDFClass) return alert("Librería jsPDF no disponible.");
+    const docPdf = new jsPDFClass({ orientation: "portrait", unit: "mm", format: "letter" });
+
+    const logo = await obtenerLogoBase64ForPDF();
+
+    // Encabezado Corporativo con Logo de Finca Los Robles
+    docPdf.setFillColor(44, 94, 46);
+    docPdf.rect(0, 0, 216, 34, 'F');
+    docPdf.setFillColor(212, 175, 55);
+    docPdf.rect(0, 34, 216, 1.5, 'F');
+
+    let titleX = 14;
+    if (logo && logo.dataUrl) {
+        docPdf.setFillColor(255, 255, 255);
+        docPdf.roundedRect(12, 5, 24, 24, 3, 3, 'F');
+        const ratio = logo.width / logo.height;
+        const drawH = 21;
+        const drawW = Math.min(21, drawH * ratio);
+        const offsetX = 12 + (24 - drawW) / 2;
+        const offsetY = 5 + (24 - drawH) / 2;
+        docPdf.addImage(logo.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH);
+        titleX = 41;
+    }
+
+    docPdf.setTextColor(212, 175, 55);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(17);
+    docPdf.text("FINCA LOS ROBLES", titleX, 13);
+
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(9);
+    docPdf.text("Café de Especialidad • Miel Pura • Vino de Guayaba", titleX, 20);
+    docPdf.setFontSize(8);
+    docPdf.text("Propuesta Comercial y Suministro Empresarial", titleX, 26);
+
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(14);
+    docPdf.text("COTIZACIÓN", 202, 13, { align: "right" });
+    docPdf.setTextColor(212, 175, 55);
+    docPdf.setFontSize(10);
+    docPdf.text(`No. ${d.folio || 'COT'}`, 202, 20, { align: "right" });
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(8);
+    docPdf.text(`Emisión: ${d.fechaEmision || '-'}  |  Válida hasta: ${d.fechaValida || '-'}`, 202, 27, { align: "right" });
+
+    let y = 42;
+
+    // Bloque de Prospecto / Empresa
+    docPdf.setFillColor(246, 247, 242);
+    docPdf.setDrawColor(210, 215, 200);
+    docPdf.roundedRect(14, y, 188, 38, 3, 3, 'FD');
+    docPdf.setFillColor(44, 94, 46);
+    docPdf.rect(14, y, 2.5, 38, 'F');
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(9.5);
+    docPdf.setTextColor(44, 94, 46);
+    docPdf.text("COTIZACIÓN DIRIGIDA A:", 20, y + 6.5);
+
+    const freqTexto = d.frecuencia === 'Única' ? 'Compra Única / Corporativa' : `Suministro ${d.frecuencia || 'Mensual'}`;
+    docPdf.setFillColor(224, 242, 254);
+    docPdf.roundedRect(138, y + 3, 60, 6.5, 2, 2, 'F');
+    docPdf.setTextColor(3, 105, 161);
+    docPdf.setFontSize(8);
+    docPdf.text(freqTexto.toUpperCase(), 168, y + 7.5, { align: "center" });
+
+    docPdf.setTextColor(35, 35, 35);
+    docPdf.setFontSize(9);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Empresa / Cliente:", 20, y + 14);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text(String(d.empresa || '').toUpperCase().slice(0, 52), 54, y + 14);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Atención a:", 20, y + 20);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(d.contacto || 'Departamento de Compras').slice(0, 40), 54, y + 20);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("NIT:", 142, y + 20);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(d.nit || 'CF'), 153, y + 20);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Teléfono:", 20, y + 26);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(d.telefono || 'No indicado'), 54, y + 26);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Correo:", 115, y + 26);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(d.email || 'No indicado').slice(0, 38), 130, y + 26);
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text("Dirección entrega:", 20, y + 32);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.text(String(d.direccion || 'A convenir según entrega').slice(0, 75), 54, y + 32);
+
+    y += 45;
+
+    // Tabla de Productos Cotizados
+    const dibujarHeaderCot = (currY) => {
+        docPdf.setFillColor(44, 94, 46);
+        docPdf.rect(14, currY, 188, 8, 'F');
+        docPdf.setTextColor(255, 255, 255);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(8.5);
+        docPdf.text("#", 17, currY + 5.3);
+        docPdf.text("PRODUCTO Y ESPECIFICACIÓN", 25, currY + 5.3);
+        docPdf.text("CANT.", 128, currY + 5.3, { align: "center" });
+        docPdf.text("UNIDAD", 148, currY + 5.3, { align: "center" });
+        docPdf.text("P. UNIT.", 174, currY + 5.3, { align: "right" });
+        docPdf.text("SUBTOTAL", 199, currY + 5.3, { align: "right" });
+    };
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.setTextColor(44, 94, 46);
+    docPdf.text("DETALLE DE PRODUCTOS COTIZADOS", 14, y);
+    y += 3.5;
+    dibujarHeaderCot(y);
+    y += 8.5;
+
+    (d.items || []).forEach((it, idx) => {
+        const nom = normalizarNombreVinoGuayaba(it.nombre || 'Producto');
+        const pres = it.presentacion && it.presentacion !== 'N/A' ? ` (${it.presentacion})` : '';
+        const lineaPrincipal = `${nom}${pres}`;
+        const lineasProd = docPdf.splitTextToSize(lineaPrincipal, 88);
+        const lineasDesc = it.descripcion ? docPdf.splitTextToSize(it.descripcion, 88) : [];
+        const totalLineas = lineasProd.length + lineasDesc.length;
+        const rowH = Math.max(8, totalLineas * 4.3 + 3);
+
+        if (y + rowH > 235) {
+            docPdf.addPage();
+            y = 18;
+            dibujarHeaderCot(y);
+            y += 8.5;
+        }
+
+        if (idx % 2 === 1) {
+            docPdf.setFillColor(248, 250, 245);
+            docPdf.rect(14, y - 0.5, 188, rowH, 'F');
+        }
+
+        docPdf.setTextColor(35, 35, 35);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.setFontSize(8.5);
+        docPdf.text(String(idx + 1), 17, y + 4.5);
+
+        docPdf.setFont("helvetica", "bold");
+        docPdf.text(lineasProd, 25, y + 4.5);
+        if (lineasDesc.length > 0) {
+            docPdf.setFont("helvetica", "normal");
+            docPdf.setFontSize(7.8);
+            docPdf.setTextColor(95, 105, 115);
+            docPdf.text(lineasDesc, 25, y + 4.5 + (lineasProd.length * 4.2));
+        }
+
+        docPdf.setTextColor(35, 35, 35);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.setFontSize(8.5);
+        const cantNum = Number(it.cantidad) || 0;
+        docPdf.text(cantNum.toFixed(cantNum % 1 === 0 ? 0 : 2), 128, y + 4.5, { align: "center" });
+        docPdf.text(String(it.unidad || 'un.'), 148, y + 4.5, { align: "center" });
+        docPdf.text(`Q ${Number(it.precio || 0).toFixed(2)}`, 174, y + 4.5, { align: "right" });
+        docPdf.setFont("helvetica", "bold");
+        docPdf.text(`Q ${Number(it.subtotal || 0).toFixed(2)}`, 199, y + 4.5, { align: "right" });
+
+        docPdf.setDrawColor(230, 232, 226);
+        docPdf.line(14, y + rowH - 0.5, 202, y + rowH - 0.5);
+        y += rowH;
+    });
+
+    y += 5;
+    if (y + 55 > 265) {
+        docPdf.addPage();
+        y = 20;
+    }
+
+    // Resumen de Totales
+    const boxTotX = 122;
+    const boxTotW = 80;
+    if ((d.descuentoPct || 0) > 0) {
+        docPdf.setFont("helvetica", "normal");
+        docPdf.setFontSize(9);
+        docPdf.setTextColor(60, 60, 60);
+        docPdf.text("Subtotal:", boxTotX + 4, y + 5);
+        docPdf.text(`Q ${Number(d.subtotal || 0).toFixed(2)}`, 198, y + 5, { align: "right" });
+        docPdf.text(`Descuento (${d.descuentoPct}%):`, boxTotX + 4, y + 11);
+        docPdf.setTextColor(185, 28, 28);
+        docPdf.text(`- Q ${Number(d.descuentoMonto || 0).toFixed(2)}`, 198, y + 11, { align: "right" });
+        y += 14;
+    }
+
+    docPdf.setFillColor(44, 94, 46);
+    docPdf.roundedRect(boxTotX, y, boxTotW, 15, 3, 3, 'F');
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(8.5);
+    const totalLabel = d.frecuencia === 'Única' ? 'TOTAL COTIZADO:' : `TOTAL ${(d.frecuencia || 'MENSUAL').toUpperCase()}:`;
+    docPdf.text(totalLabel, boxTotX + 5, y + 5.5);
+    docPdf.setTextColor(212, 175, 55);
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(13);
+    docPdf.text(`Q ${Number(d.total || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 197, y + 12, { align: "right" });
+
+    y += 22;
+
+    // Condiciones Comerciales
+    if (d.condiciones) {
+        const condLineas = docPdf.splitTextToSize(d.condiciones, 178);
+        const condH = Math.max(20, condLineas.length * 4.5 + 11);
+        if (y + condH > 258) {
+            docPdf.addPage();
+            y = 20;
+        }
+        docPdf.setFillColor(248, 250, 252);
+        docPdf.setDrawColor(203, 213, 225);
+        docPdf.roundedRect(14, y, 188, condH, 2.5, 2.5, 'FD');
+        docPdf.setTextColor(44, 94, 46);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(9);
+        docPdf.text("CONDICIONES COMERCIALES Y ENTREGA:", 19, y + 6.5);
+        docPdf.setTextColor(51, 65, 85);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.setFontSize(8.3);
+        docPdf.text(condLineas, 19, y + 12);
+        y += condH + 10;
+    }
+
+    // Firma / Pie
+    if (y + 18 < 262) {
+        docPdf.setDrawColor(160, 160, 160);
+        docPdf.line(74, 248, 142, 248);
+        docPdf.setTextColor(44, 94, 46);
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(9);
+        docPdf.text("Atentamente, Finca Los Robles", 108, 253, { align: "center" });
+    }
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(7.5);
+    docPdf.setTextColor(130, 130, 130);
+    docPdf.text(`Cotización ${d.folio || ''} • Generado el ${new Date().toLocaleDateString('es-GT')} • Finca Los Robles`, 108, 268, { align: "center" });
+
+    const empSlug = String(d.empresa || 'Empresa').normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    docPdf.save(`Cotizacion_${d.folio || 'FLR'}_${empSlug}.pdf`);
 };
 
 
