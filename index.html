@@ -1054,8 +1054,8 @@
             <div class="dash-mini-grid" id="dash-cafe-grid"></div>
             <div class="dash-group-title">🍯 Miel de Abeja</div>
             <div class="dash-mini-grid" id="dash-miel-grid"></div>
-            <div class="dash-group-title">🍷 Licor de Guayaba</div>
-            <div class="dash-mini-grid" id="dash-licor-grid"></div>
+            <div class="dash-group-title">🍷 Vino de Guayaba</div>
+            <div class="dash-mini-grid" id="dash-vino-grid"></div>
             <div class="dash-group-title">📦 Insumos (Bolsas, Envases y Materiales)</div>
             <div class="dash-mini-grid" id="dash-insumos-grid"></div>
         </div>
@@ -1146,10 +1146,11 @@
                                     <option value="Miel-Botella">Miel Botella 750ml</option>
                                     <option value="Miel-Galon">Miel Galón</option>
                                 </optgroup>
-                                <optgroup label="Licor de Guayaba">
-                                    <option value="Licor-Botella">Licor Botella 750ml</option>
-                                    <option value="Licor-Litro">Licor Litro</option>
-                                    <option value="Licor-Galon">Licor Galón</option>
+                                <optgroup label="🍷 Vino de Guayaba">
+                                    <option value="Licor-Botella-250ml">Vino de Guayaba Botella 250ml</option>
+                                    <option value="Licor-Botella">Vino de Guayaba Botella 750ml</option>
+                                    <option value="Licor-Litro">Vino de Guayaba Litro</option>
+                                    <option value="Licor-Galon">Vino de Guayaba Galón</option>
                                 </optgroup>
                             </select>
                         </div>
@@ -1283,7 +1284,7 @@
             </div>
 
             <div class="info-box">
-                <strong>🛒 Venta Multi-Producto:</strong> Ahora puedes agregar varios productos en una sola transacción (ej: café molido, café en grano, miel y licor). Agrega los productos a la lista con el botón <strong>"➕ Agregar a la Venta"</strong> y luego confirma la venta completa o guárdalo como <strong>Pedido Pendiente</strong> si la entrega/pago es posterior.
+                <strong>🛒 Venta Multi-Producto:</strong> Ahora puedes agregar varios productos en una sola transacción (ej: café molido, café en grano, miel y vino de guayaba). Agrega los productos a la lista con el botón <strong>"➕ Agregar a la Venta"</strong> y luego confirma la venta completa o guárdalo como <strong>Pedido Pendiente</strong> si la entrega/pago es posterior.
             </div>
 
             <!-- BLOQUE 1: AGREGAR PRODUCTO AL CARRITO -->
@@ -1305,10 +1306,11 @@
                                 <option value="Miel-Botella">Miel Botella 750ml</option>
                                 <option value="Miel-Galon">Miel Galón</option>
                             </optgroup>
-                            <optgroup label="Licor de Guayaba">
-                                <option value="Licor-Botella">Licor Botella 750ml</option>
-                                <option value="Licor-Litro">Licor Litro</option>
-                                <option value="Licor-Galon">Licor Galón</option>
+                            <optgroup label="🍷 Vino de Guayaba">
+                                <option value="Licor-Botella-250ml">Vino de Guayaba Botella 250ml</option>
+                                <option value="Licor-Botella">Vino de Guayaba Botella 750ml</option>
+                                <option value="Licor-Litro">Vino de Guayaba Litro</option>
+                                <option value="Licor-Galon">Vino de Guayaba Galón</option>
                             </optgroup>
                         </select>
                     </div>
@@ -1444,6 +1446,7 @@
                             <th>Fecha</th>
                             <th>📋 Cliente / Notas</th>
                             <th>Productos Incluidos</th>
+                            <th>Lote</th>
                             <th style="text-align:center;">Cant. Total</th>
                             <th style="text-align:right;">Total (Q)</th>
                             <th>Pago</th>
@@ -1576,6 +1579,284 @@
             </div>
         </div>
 
+        <!-- MÓDULO DE COTIZACIONES COMERCIALES (EMPRESAS / SUMINISTRO MENSUAL) -->
+        <div id="cotizaciones" class="section">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.75rem; border-bottom:2px solid var(--accent); padding-bottom:0.5rem;">
+                <h2 style="margin:0; border:none; padding:0;">📑 Cotizaciones Comerciales y Empresas</h2>
+                <button type="button" class="btn btn-primary" onclick="limpiarFormCotizacion(true)" style="width:auto; min-height:38px; padding:7px 14px; font-weight:bold; background:#2C5E2E;">
+                    ➕ Nueva Cotización
+                </button>
+            </div>
+            <div class="info-box">
+                <strong>🏢 Cotizador Empresarial y Mensual:</strong> Prepara cotizaciones formales para empresas, cafeterías, restaurantes u oficinas que solicitan suministro mensual o pedidos corporativos. Al generar el PDF se incluirá automáticamente el <strong>logo de Finca Los Robles</strong>, los datos completos del prospecto y las condiciones comerciales.
+            </div>
+
+            <!-- KPIs de Cotizaciones -->
+            <div class="dash-kpi-grid" style="margin-bottom:1.25rem;">
+                <div class="card" style="background:#2C5E2E; color:white; border-left-color:var(--accent); margin:0;">
+                    <h3 style="color:white; font-size:0.95rem;">📄 Cotizaciones Emitidas</h3>
+                    <p style="color:var(--accent); font-size:1.8rem; margin:0.3rem 0;" id="kpi-cot-total">0</p>
+                    <span style="font-size:0.8rem; opacity:0.85;" id="kpi-cot-pendientes-sub">0 pendientes de respuesta</span>
+                </div>
+                <div class="card" style="background:#1e4220; color:white; border-left-color:#81c784; margin:0;">
+                    <h3 style="color:white; font-size:0.95rem;">🔁 Suministro Mensual Cotizado</h3>
+                    <p style="color:#a5d6a7; font-size:1.8rem; margin:0.3rem 0;" id="kpi-cot-mensual-monto">Q 0.00</p>
+                    <span style="font-size:0.8rem; opacity:0.85;" id="kpi-cot-mensual-sub">0 propuestas mensuales</span>
+                </div>
+                <div class="card" style="background:#8B5A2B; color:white; border-left-color:var(--accent); margin:0;">
+                    <h3 style="color:white; font-size:0.95rem;">✅ Cotizaciones Aprobadas</h3>
+                    <p style="color:#ffe082; font-size:1.8rem; margin:0.3rem 0;" id="kpi-cot-aprobadas">0</p>
+                    <span style="font-size:0.8rem; opacity:0.85;" id="kpi-cot-aprobadas-monto">Q 0.00 en propuestas cerradas</span>
+                </div>
+            </div>
+
+            <!-- BANNER MODO EDICIÓN COTIZACIÓN -->
+            <div id="banner-edicion-cotizacion" style="display:none; background:#fef3c7; border:2px solid #f59e0b; border-radius:10px; padding:10px 14px; margin-bottom:1rem; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <strong style="color:#92400e;">✏️ Editando Cotización: <span id="banner-edicion-cot-folio"></span></strong>
+                </div>
+                <button type="button" class="btn btn-xs btn-danger" style="width:auto;" onclick="limpiarFormCotizacion(true)">✕ Cancelar Edición</button>
+            </div>
+
+            <!-- BLOQUE 1: DATOS DE LA EMPRESA / PROSPECTO -->
+            <div class="cart-builder-box">
+                <div class="cart-builder-header">
+                    <div class="cart-builder-title">🏢 1. Datos de la Empresa / Cliente Prospecto</div>
+                    <span style="font-size:0.82rem; color:#666;">Información que aparecerá en el encabezado del PDF</span>
+                </div>
+                <input type="hidden" id="cot-edit-id" value="">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>No. Cotización / Folio *</label>
+                        <input type="text" id="cot-folio" class="yellow-input" placeholder="COT-2026-001">
+                    </div>
+                    <div class="form-group">
+                        <label>Fecha de Emisión *</label>
+                        <input type="date" id="cot-fecha-emision" class="yellow-input" onchange="recalcularVigenciaCotizacion()">
+                    </div>
+                    <div class="form-group">
+                        <label>Vigencia de la Cotización</label>
+                        <select id="cot-vigencia-dias" class="yellow-input" onchange="recalcularVigenciaCotizacion()">
+                            <option value="15">15 días</option>
+                            <option value="30" selected>30 días</option>
+                            <option value="45">45 días</option>
+                            <option value="60">60 días</option>
+                            <option value="90">90 días</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Válida Hasta</label>
+                        <input type="date" id="cot-fecha-valida" class="yellow-input">
+                    </div>
+                    <div class="form-group">
+                        <label>Frecuencia / Modalidad *</label>
+                        <select id="cot-frecuencia" class="yellow-input" onchange="renderCarritoCotizacion()">
+                            <option value="Mensual">🔁 Suministro Mensual Recurrente</option>
+                            <option value="Quincenal">🔁 Suministro Quincenal</option>
+                            <option value="Semanal">🔁 Suministro Semanal</option>
+                            <option value="Única">📦 Compra Única / Evento Corporativo</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Cargar desde Cliente Registrado (Opcional)</label>
+                        <select id="cot-cliente-id" onchange="onClienteSeleccionadoCotizacion()">
+                            <option value="">-- Escribir prospecto manualmente --</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Empresa / Razón Social / Cliente *</label>
+                        <input type="text" id="cot-empresa" class="yellow-input" placeholder="Ej: Corporación XYZ, S.A. / Hotel Antigua">
+                    </div>
+                    <div class="form-group">
+                        <label>Atención a / Persona de Contacto</label>
+                        <input type="text" id="cot-contacto" class="yellow-input" placeholder="Ej: Lic. Juan Pérez - Compras">
+                    </div>
+                    <div class="form-group">
+                        <label>NIT / Identificación Fiscal</label>
+                        <input type="text" id="cot-nit" class="yellow-input" placeholder="Ej: 1234567-8 o CF">
+                    </div>
+                    <div class="form-group">
+                        <label>Teléfono / WhatsApp</label>
+                        <input type="tel" id="cot-telefono" class="yellow-input" placeholder="Ej: 5555-1234">
+                    </div>
+                    <div class="form-group">
+                        <label>Correo Electrónico</label>
+                        <input type="email" id="cot-email" class="yellow-input" placeholder="Ej: compras@empresa.com">
+                    </div>
+                    <div class="form-group">
+                        <label>Dirección de Entrega / Oficinas</label>
+                        <input type="text" id="cot-direccion" class="yellow-input" placeholder="Ej: Zona 10, Ciudad de Guatemala">
+                    </div>
+                </div>
+            </div>
+
+            <!-- BLOQUE 2: PRODUCTOS A COTIZAR -->
+            <div class="cart-builder-box" style="background:#fafdfa; border-color:#c8e6c9;">
+                <div class="cart-builder-header">
+                    <div class="cart-builder-title" style="color:var(--primary-dark);">☕ 2. Productos y Precios Cotizados</div>
+                    <span style="font-size:0.82rem; color:#666;">Puedes ajustar precios especiales por volumen o suministro mensual</span>
+                </div>
+                <div class="form-grid" style="margin-bottom:0.75rem;">
+                    <div class="form-group">
+                        <label>Producto del Catálogo</label>
+                        <select id="cot-prod-tipo" onchange="onCotizacionProdTipoChange()">
+                            <optgroup label="☕ Café">
+                                <option value="Tostado">Café Tostado (Entero/Molido)</option>
+                                <option value="Oro">Café Verde (Oro)</option>
+                                <option value="Pergamino">Café Pergamino</option>
+                            </optgroup>
+                            <optgroup label="🍯 Miel">
+                                <option value="Miel-Botella">Miel de Abeja Botella 750ml</option>
+                                <option value="Miel-Galon">Miel de Abeja Galón</option>
+                            </optgroup>
+                            <optgroup label="🍷 Vino de Guayaba">
+                                <option value="Licor-Botella-250ml">Vino de Guayaba Botella 250ml</option>
+                                <option value="Licor-Botella">Vino de Guayaba Botella 750ml</option>
+                                <option value="Licor-Litro">Vino de Guayaba Litro</option>
+                                <option value="Licor-Galon">Vino de Guayaba Galón</option>
+                            </optgroup>
+                            <option value="__PERSONALIZADO__">✏️ Producto / Combo Personalizado...</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="cot-prod-custom-group" style="display:none;">
+                        <label>Nombre Producto Personalizado *</label>
+                        <input type="text" id="cot-prod-custom-nombre" class="yellow-input" placeholder="Ej: Caja Corporativa Café + Vino">
+                    </div>
+                    <div class="form-group" id="cot-prod-presentacion-group" style="display:flex;">
+                        <label>Presentación Café</label>
+                        <select id="cot-prod-presentacion">
+                            <option value="Molido">⚙️ Molido</option>
+                            <option value="Entero">☕ Grano Entero</option>
+                            <option value="Entero o Molido">☕/⚙️ Entero o Molido</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Cantidad</label>
+                        <input type="number" id="cot-prod-cantidad" class="yellow-input" step="0.5" min="0.1" value="10" placeholder="Ej: 20">
+                    </div>
+                    <div class="form-group">
+                        <label>Unidad</label>
+                        <input type="text" id="cot-prod-unidad" class="yellow-input" value="libra" placeholder="libra, botella, caja...">
+                    </div>
+                    <div class="form-group">
+                        <label>Precio Unitario Cotizado (Q)</label>
+                        <input type="number" id="cot-prod-precio" class="yellow-input" step="0.01" min="0" value="80">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>Especificación / Nota del Producto (Opcional)</label>
+                        <input type="text" id="cot-prod-desc" class="yellow-input" placeholder="Ej: Empaque en bolsa de 1 lb con válvula desgasificadora, tueste medio, entrega semanal/mensual...">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1; display:flex; justify-content:flex-end;">
+                        <button type="button" class="btn btn-primary" onclick="agregarItemACotizacion()" style="width:auto; min-width:220px; padding:10px 18px; font-weight:bold;">
+                            ➕ Agregar Producto a Cotización
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TABLA ITEMS COTIZACIÓN -->
+                <div class="cart-table-wrapper">
+                    <table class="cart-table" id="tabla-cotizacion-items">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Producto y Especificación</th>
+                                <th style="text-align:center;">Cantidad</th>
+                                <th>Unidad</th>
+                                <th style="text-align:right;">P. Unitario (Q)</th>
+                                <th style="text-align:right;">Subtotal (Q)</th>
+                                <th style="text-align:center; width:60px;">Quitar</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cotizacion-items-body">
+                            <tr>
+                                <td colspan="7" style="text-align:center; padding:1.5rem; color:#888;">
+                                    📑 Agrega productos arriba para armar la propuesta comercial.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- DESCUENTO Y TOTALES -->
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-top:1rem; align-items:end;">
+                    <div class="form-group" style="margin:0;">
+                        <label>Descuento Comercial (%)</label>
+                        <input type="number" id="cot-descuento-pct" class="yellow-input" value="0" min="0" max="100" step="0.5" oninput="renderCarritoCotizacion()">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label>Estado de Cotización</label>
+                        <select id="cot-estado" class="yellow-input">
+                            <option value="enviada">🟡 Enviada / Pendiente</option>
+                            <option value="aprobada">🟢 Aprobada por Cliente</option>
+                            <option value="rechazada">🔴 Vencida / Rechazada</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="cart-total-bar" style="margin-top:1rem; flex-wrap:wrap; gap:10px;">
+                    <div>
+                        <span style="font-size:0.88rem; opacity:0.9;" id="cot-frecuencia-resumen">Total Suministro Mensual:</span>
+                        <div class="cart-total-amount" id="cot-total-display">Q 0.00</div>
+                        <div style="font-size:0.8rem; opacity:0.85;" id="cot-desglose-subtotal">Subtotal: Q 0.00 | Descuento: Q 0.00</div>
+                    </div>
+                    <div style="font-size:0.85rem; opacity:0.9;" id="cot-items-resumen-lbl">0 productos cotizados</div>
+                </div>
+
+                <div class="form-group" style="margin-top:1rem;">
+                    <label>📋 Condiciones Comerciales, Entrega y Forma de Pago (Aparecerán en el PDF)</label>
+                    <textarea id="cot-condiciones" rows="4" class="yellow-input" style="width:100%; resize:vertical; font-family:inherit; padding:10px;">• Precios expresados en Quetzales (Q).
+• Entregas mensuales programadas según calendario coordinado con la empresa.
+• Producto recién tostado / empacado bajo pedido para máxima frescura.
+• Forma de pago: Contado, transferencia bancaria o crédito 15 días previa autorización.</textarea>
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:1rem;">
+                    <button type="button" class="btn btn-pdf" id="btn-guardar-pdf-cotizacion" onclick="guardarCotizacion(true)" style="flex:2; min-width:220px; font-weight:bold; font-size:1rem;">
+                        📄 Guardar y Descargar PDF con Logo
+                    </button>
+                    <button type="button" class="btn btn-success" id="btn-guardar-cotizacion" onclick="guardarCotizacion(false)" style="flex:2; min-width:190px; font-weight:bold; font-size:1rem;">
+                        💾 Solo Guardar Cotización
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="limpiarFormCotizacion(true)" style="flex:1; min-width:130px;">
+                        🧹 Limpiar
+                    </button>
+                </div>
+            </div>
+
+            <!-- HISTORIAL DE COTIZACIONES -->
+            <h3>📚 Historial de Cotizaciones Emitidas</h3>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:1rem;">
+                <div class="filter-bar" id="cot-filtros-bar" style="margin:0;">
+                    <button type="button" class="filter-btn active" onclick="filtrarCotizaciones('todas', this)">Todas</button>
+                    <button type="button" class="filter-btn" onclick="filtrarCotizaciones('enviada', this)">🟡 Pendientes</button>
+                    <button type="button" class="filter-btn" onclick="filtrarCotizaciones('aprobada', this)">🟢 Aprobadas</button>
+                    <button type="button" class="filter-btn" onclick="filtrarCotizaciones('rechazada', this)">🔴 Rechazadas</button>
+                </div>
+                <input type="text" id="cot-buscar" oninput="renderTablaCotizaciones()" placeholder="🔍 Buscar por folio, empresa o contacto..." class="yellow-input" style="min-width:240px; max-width:340px; padding:8px 12px;">
+            </div>
+            <div class="table-wrapper">
+                <table id="tabla-cotizaciones">
+                    <thead>
+                        <tr>
+                            <th>Folio</th>
+                            <th>Emisión / Vigencia</th>
+                            <th>Empresa / Prospecto</th>
+                            <th>Frecuencia</th>
+                            <th>Productos</th>
+                            <th style="text-align:right;">Total (Q)</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-cotizaciones">
+                        <tr>
+                            <td colspan="8" style="text-align:center; padding:1.5rem; color:#888;">Cargando cotizaciones...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <div id="inventario" class="section">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.75rem; border-bottom:2px solid var(--accent); padding-bottom:0.5rem;">
                 <h2 style="margin:0; border:none; padding:0;">📦 Gestión de Inventario e Insumos</h2>
@@ -1584,7 +1865,7 @@
                 </button>
             </div>
             <div class="info-box">
-                <strong>💡 Inventario Abierto:</strong> Puedes registrar stock de <strong>Café, Miel, Licor de Guayaba</strong> e <strong>Insumos</strong> (como bolsas para café tostado entregadas al tostador). Si necesitas un producto que no está en la lista, usa <strong>"➕ Crear Nuevo Producto / Insumo"</strong> y clasifícalo en su grupo correspondiente.
+                <strong>💡 Inventario Abierto:</strong> Puedes registrar stock de <strong>Café, Miel, Vino de Guayaba</strong> e <strong>Insumos</strong> (como bolsas para café tostado entregadas al tostador). Si necesitas un producto que no está en la lista, usa <strong>"➕ Crear Nuevo Producto / Insumo"</strong> y clasifícalo en su grupo correspondiente.
             </div>
             <div class="form-grid">
                 <div class="form-group">
@@ -1593,7 +1874,7 @@
                         <option value="todas">📂 Todos los Grupos</option>
                         <option value="Café">☕ Café</option>
                         <option value="Miel">🍯 Miel</option>
-                        <option value="Licor de Guayaba">🍷 Licor de Guayaba</option>
+                        <option value="Vino de Guayaba">🍷 Vino de Guayaba</option>
                         <option value="Insumos">📦 Insumos (No Venta)</option>
                     </select>
                 </div>
@@ -1612,11 +1893,11 @@
                             <option value="Miel-Botella">Miel Botella 750ml</option>
                             <option value="Miel-Galon">Miel Galón</option>
                         </optgroup>
-                        <optgroup label="🍷 Licor de Guayaba">
-                            <option value="Licor-Botella-250ml">Licor Botella 250ml</option>
-                            <option value="Licor-Botella">Licor Botella 750ml</option>
-                            <option value="Licor-Litro">Licor Litro</option>
-                            <option value="Licor-Galon">Licor Galón</option>
+                        <optgroup label="🍷 Vino de Guayaba">
+                            <option value="Licor-Botella-250ml">Vino de Guayaba Botella 250ml</option>
+                            <option value="Licor-Botella">Vino de Guayaba Botella 750ml</option>
+                            <option value="Licor-Litro">Vino de Guayaba Litro</option>
+                            <option value="Licor-Galon">Vino de Guayaba Galón</option>
                         </optgroup>
                         <optgroup label="📦 Insumos (Uso Interno)">
                             <option value="Insumo-Bolsas-Cafe">Bolsas para Café Tostado</option>
@@ -1655,7 +1936,7 @@
                 <button type="button" class="filter-btn active" onclick="filtrarCategoriaInventario('todas', this)">📦 Todos (<span id="inv-cat-cnt-todas">0</span>)</button>
                 <button type="button" class="filter-btn" onclick="filtrarCategoriaInventario('Café', this)">☕ Café (<span id="inv-cat-cnt-cafe">0</span>)</button>
                 <button type="button" class="filter-btn" onclick="filtrarCategoriaInventario('Miel', this)">🍯 Miel (<span id="inv-cat-cnt-miel">0</span>)</button>
-                <button type="button" class="filter-btn" onclick="filtrarCategoriaInventario('Licor de Guayaba', this)">🍷 Licor de Guayaba (<span id="inv-cat-cnt-licor">0</span>)</button>
+                <button type="button" class="filter-btn" onclick="filtrarCategoriaInventario('Vino de Guayaba', this)">🍷 Vino de Guayaba (<span id="inv-cat-cnt-vino">0</span>)</button>
                 <button type="button" class="filter-btn" onclick="filtrarCategoriaInventario('Insumos', this)">📦 Insumos (<span id="inv-cat-cnt-insumos">0</span>)</button>
             </div>
             
@@ -5194,11 +5475,11 @@
                         <option value="Miel-Botella">Miel Botella 750ml</option>
                         <option value="Miel-Galon">Miel Galón</option>
                     </optgroup>
-                    <optgroup label="🍷 Licor de Guayaba">
-                        <option value="Licor-Botella-250ml">Licor Botella 250ml</option>
-                        <option value="Licor-Botella">Licor Botella 750ml</option>
-                        <option value="Licor-Litro">Licor Litro</option>
-                        <option value="Licor-Galon">Licor Galón</option>
+                    <optgroup label="🍷 Vino de Guayaba">
+                        <option value="Licor-Botella-250ml">Vino de Guayaba Botella 250ml</option>
+                        <option value="Licor-Botella">Vino de Guayaba Botella 750ml</option>
+                        <option value="Licor-Litro">Vino de Guayaba Litro</option>
+                        <option value="Licor-Galon">Vino de Guayaba Galón</option>
                     </optgroup>
                     <optgroup label="📦 Insumos (Uso Interno)">
                         <option value="Insumo-Bolsas-Cafe">Bolsas para Café Tostado</option>
@@ -5248,13 +5529,13 @@
                 <select id="np-categoria" class="yellow-input" onchange="onNuevoProductoCategoriaChange()">
                     <option value="Café">☕ Café</option>
                     <option value="Miel">🍯 Miel</option>
-                    <option value="Licor de Guayaba">🍷 Licor de Guayaba</option>
+                    <option value="Vino de Guayaba">🍷 Vino de Guayaba</option>
                     <option value="Insumos">📦 Insumos (Bolsas, Envases, Etiquetas, etc.)</option>
                 </select>
             </div>
             <div class="form-group">
                 <label>Nombre del Producto / Insumo *</label>
-                <input type="text" id="np-nombre" class="yellow-input" placeholder="Ej: Licor de Guayaba Botella 250ml, Bolsas Kraft 1 lb, Etiquetas...">
+                <input type="text" id="np-nombre" class="yellow-input" placeholder="Ej: Vino de Guayaba Botella 250ml, Bolsas Kraft 1 lb, Etiquetas...">
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                 <div class="form-group">
@@ -5371,6 +5652,7 @@
         <h3 id="modal-venta-titulo">🧾 Detalle de Venta Multi-Producto</h3>
         <div id="modal-venta-contenido"></div>
         <div style="display:flex; gap:10px; margin-top:1.25rem; flex-wrap:wrap;">
+            <button class="btn btn-pdf" style="flex:1; min-width:180px;" onclick="generarPDFVentaActual()">📄 Descargar PDF / Estado de Cuenta</button>
             <button class="btn btn-secondary" style="flex:1; min-width:150px;" onclick="cerrarModal('modal-ver-venta')">Cerrar</button>
         </div>
     </div>
@@ -5782,6 +6064,10 @@
                 <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; cursor:pointer;">
                     <input type="checkbox" value="clientes" class="check-modulo-permiso">
                     <span>👥 Clientes</span>
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; cursor:pointer;">
+                    <input type="checkbox" value="cotizaciones" class="check-modulo-permiso">
+                    <span>📑 Cotizaciones (Empresas)</span>
                 </label>
                 <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; cursor:pointer;">
                     <input type="checkbox" value="inventario" class="check-modulo-permiso">
@@ -6242,7 +6528,7 @@
     </div>
 </div>
 
-<div class="version-tag">v2026.11.20-01 (Inventario Abierto + Insumos)</div>
+<div class="version-tag">v2026.12.08-01 (Cotizaciones + PDF Ventas + Vino de Guayaba)</div>
 
 <script type="module" src="./src/main.js"></script>
 </body>
