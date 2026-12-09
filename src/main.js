@@ -2000,89 +2000,116 @@ window.login = async () => {
         if (!inputVal.includes('@')) {
             const usernameClean = inputVal.toLowerCase().trim();
 
-            // Rescate y acceso prioritario para 'orobles' y 'admin' (Finca Los Robles)
-            // Permite entrar de inmediato incluso si la red está lenta o Firebase no responde
-            if (usernameClean === 'orobles' || usernameClean === 'admin') {
-                isAdmin = true;
-                currentUserRol = 'admin';
-                currentUserPermissions = ['all'];
-                currentAuthUid = 'usr_' + usernameClean;
-                currentAuthUsername = 'orobles';
-                currentAuthEmail = 'fincalosrobles.gt@gmail.com';
+            // Buscar usuario en Firestore (por campo username y respaldo por ID usr_<username>)
+            const qUser = query(collection(db, "usuarios"), where("username", "==", usernameClean));
+            let matchedDocs = [];
+            let firestoreError = null;
+            try {
+                const snapUser = await Promise.race([getDocs(qUser), timeoutPromise(5000)]);
+                if (snapUser && !snapUser.empty) {
+                    matchedDocs = [...snapUser.docs];
+                } else {
+                    const directSnap = await Promise.race([
+                        getDoc(doc(db, "usuarios", "usr_" + usernameClean)),
+                        timeoutPromise(4000)
+                    ]);
+                    if (directSnap && directSnap.exists && directSnap.exists()) {
+                        matchedDocs.push(directSnap);
+                    }
+                }
+            } catch (errSnap) {
+                firestoreError = errSnap;
+                console.warn("Error consultando usuario en Firestore:", errSnap);
+            }
 
-                const sesionAdmin = {
-                    uid: currentAuthUid,
-                    username: 'orobles',
-                    nombre: 'O. Robles (Administrador)',
-                    rol: 'admin',
-                    email: currentAuthEmail,
-                    permissions: ['all']
+            if (firestoreError && matchedDocs.length === 0) {
+                throw {
+                    code: 'custom/network',
+                    message: '❌ No se pudo verificar tu usuario con el servidor. Revisa tu conexión a internet e intenta de nuevo.'
                 };
-                localStorage.setItem('flr_usuario_activo', JSON.stringify(sesionAdmin));
+            }
 
-                // Sincronizar con Firestore en segundo plano (no bloqueante)
-                try {
-                    setDoc(doc(db, "usuarios", currentAuthUid), {
-                        username: usernameClean,
+            if (matchedDocs.length === 0) {
+                // Si el usuario admin aún no tiene documento en Firestore 'usuarios', validar contra Firebase Auth
+                if (usernameClean === 'orobles' || usernameClean === 'admin') {
+                    const adminEmails = ['fincalosrobles.gt@gmail.com', 'orobles.asesor@gmail.com'];
+                    let credAdmin = null;
+                    for (const admEmail of adminEmails) {
+                        try {
+                            credAdmin = await Promise.race([
+                                signInWithEmailAndPassword(auth, admEmail, password),
+                                timeoutPromise(5000)
+                            ]);
+                            if (credAdmin) break;
+                        } catch (_) {}
+                    }
+                    if (!credAdmin) {
+                        throw { code: 'custom/wrong-password', message: '❌ Usuario o contraseña incorrectos.' };
+                    }
+                    isAdmin = true;
+                    currentUserRol = 'admin';
+                    currentUserPermissions = ['all'];
+                    currentAuthUid = 'usr_' + usernameClean;
+                    currentAuthUsername = 'orobles';
+                    currentAuthEmail = credAdmin.user.email || 'fincalosrobles.gt@gmail.com';
+                    localStorage.setItem('flr_usuario_activo', JSON.stringify({
+                        uid: currentAuthUid,
+                        username: currentAuthUsername,
                         nombre: 'O. Robles (Administrador)',
                         rol: 'admin',
                         email: currentAuthEmail,
-                        password: password,
-                        modulosPermitidos: ['all'],
-                        actualizado: new Date().toISOString(),
-                        ultimoAcceso: new Date().toISOString()
-                    }, { merge: true }).catch(() => {});
-                } catch(e) {}
-
-                entrarAlSistema();
-                return;
-            }
-
-            // Para otros usuarios del equipo, buscar en Firestore con límite de tiempo
-            const qUser = query(collection(db, "usuarios"), where("username", "==", usernameClean));
-            let snapUser = null;
-            try {
-                snapUser = await Promise.race([getDocs(qUser), timeoutPromise(3500)]);
-            } catch (errSnap) {
-                console.warn("Aviso buscando usuario en Firestore (posible timeout):", errSnap);
-            }
-
-            if (!snapUser || snapUser.empty) {
-                // Verificar si hay credenciales cacheadas en localStorage
-                const savedLocal = localStorage.getItem('flr_usuario_activo');
-                if (savedLocal) {
-                    try {
-                        const parsed = JSON.parse(savedLocal);
-                        if (parsed.username === usernameClean && (!parsed.password || parsed.password === password)) {
-                            currentAuthUid = parsed.uid || ('usr_' + usernameClean);
-                            currentAuthUsername = parsed.username;
-                            currentAuthEmail = parsed.email || (usernameClean + '@fincalosrobles.app');
-                            currentUserRol = parsed.rol || 'operador';
-                            isAdmin = (currentUserRol === 'admin');
-                            currentUserPermissions = parsed.permissions || [...DEFAULT_MODULOS_OPERADOR];
-                            entrarAlSistema();
-                            return;
-                        }
-                    } catch(eLocal) {}
+                        permissions: ['all']
+                    }));
+                    entrarAlSistema();
+                    return;
                 }
                 throw { code: 'custom/user-not-found', message: '❌ El usuario "' + inputVal + '" no está registrado. El administrador "orobles" puede crearlo en "Usuarios y Permisos".' };
             }
 
-            const docSnap = snapUser.docs[0];
+            // Si existen múltiples documentos con el mismo username, priorizar el más recientemente actualizado o el doc estándar usr_<username>
+            matchedDocs.sort((a, b) => {
+                const da = a.data() || {};
+                const dbData = b.data() || {};
+                const ta = da.actualizado || '';
+                const tb = dbData.actualizado || '';
+                if (tb !== ta) return tb.localeCompare(ta);
+                if (a.id === 'usr_' + usernameClean) return -1;
+                if (b.id === 'usr_' + usernameClean) return 1;
+                return 0;
+            });
+
+            const docSnap = matchedDocs[0];
             const uData = docSnap.data();
 
-            if (uData.password && uData.password !== password) {
-                throw { code: 'custom/wrong-password', message: '❌ Contraseña incorrecta para el usuario ' + inputVal + '.' };
+            // Validación estricta de contraseña (NUNCA sobrescribir la contraseña almacenada)
+            if (typeof uData.password === 'string' && uData.password.length > 0) {
+                if (uData.password !== password) {
+                    throw { code: 'custom/wrong-password', message: '❌ Contraseña incorrecta para el usuario ' + inputVal + '.' };
+                }
+            } else if (uData.email && uData.email.includes('@') && !uData.email.endsWith('@fincalosrobles.app')) {
+                try {
+                    await Promise.race([
+                        signInWithEmailAndPassword(auth, uData.email, password),
+                        timeoutPromise(5000)
+                    ]);
+                } catch (_) {
+                    throw { code: 'custom/wrong-password', message: '❌ Contraseña incorrecta para el usuario ' + inputVal + '.' };
+                }
+            } else {
+                throw { code: 'custom/wrong-password', message: '❌ Este usuario no tiene contraseña configurada. Contacta al administrador.' };
             }
 
             currentAuthUid = docSnap.id;
             currentAuthUsername = uData.username || usernameClean;
-            currentAuthEmail = uData.email || (usernameClean + '@fincalosrobles.app');
-            currentUserRol = uData.rol || 'operador';
+            currentAuthEmail = uData.email || (usernameClean === 'orobles' || usernameClean === 'admin' ? 'fincalosrobles.gt@gmail.com' : (usernameClean + '@fincalosrobles.app'));
+            const esUsuarioAdmin = (usernameClean === 'orobles' || usernameClean === 'admin' || uData.rol === 'admin');
+            currentUserRol = esUsuarioAdmin ? 'admin' : (uData.rol || 'operador');
             isAdmin = (currentUserRol === 'admin');
-            currentUserPermissions = Array.isArray(uData.modulosPermitidos) && uData.modulosPermitidos.length > 0
-                ? uData.modulosPermitidos
-                : (isAdmin ? ['all'] : [...DEFAULT_MODULOS_OPERADOR]);
+            currentUserPermissions = isAdmin
+                ? ['all']
+                : (Array.isArray(uData.modulosPermitidos) && uData.modulosPermitidos.length > 0
+                    ? uData.modulosPermitidos
+                    : [...DEFAULT_MODULOS_OPERADOR]);
 
             localStorage.setItem('flr_usuario_activo', JSON.stringify({
                 uid: currentAuthUid,
@@ -2093,7 +2120,7 @@ window.login = async () => {
                 permissions: currentUserPermissions
             }));
 
-            // Actualizar último acceso en segundo plano
+            // Actualizar únicamente último acceso (sin modificar jamás la contraseña)
             try {
                 updateDoc(doc(db, "usuarios", docSnap.id), { ultimoAcceso: new Date().toISOString() }).catch(() => {});
             } catch(e) {}
@@ -2305,12 +2332,12 @@ window.guardarNuevaContrasena = async () => {
             }
         }
 
-        // 3. Actualizar sesión activa en localStorage
+        // 3. Actualizar sesión activa en localStorage (sin guardar contraseña en texto plano)
         const saved = localStorage.getItem('flr_usuario_activo');
         if (saved) {
             try {
                 const uObj = JSON.parse(saved);
-                uObj.password = p1;
+                delete uObj.password;
                 localStorage.setItem('flr_usuario_activo', JSON.stringify(uObj));
             } catch(e){}
         }
@@ -17409,6 +17436,49 @@ async function obtenerLogoBase64ForPDF() {
     return null;
 }
 
+function sanitizarTextoPDF(texto) {
+    return String(texto || '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{200D}]/gu, '')
+        .replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+function formatearDescripcionProductoPDF(it, fallbackTipo) {
+    const tipo = String(it?.tipo || fallbackTipo || '').trim();
+    let nombre = normalizarNombreVinoGuayaba(sanitizarTextoPDF(it?.nombre || tipo || 'Producto'));
+    nombre = nombre.replace(/\(\s*Entero\s*\/\s*Molido\s*\)/gi, '').replace(/\s{2,}/g, ' ').trim();
+
+    const presRaw = sanitizarTextoPDF(it?.presentacion || '');
+    const pres = (presRaw && presRaw !== 'N/A' && presRaw !== '-') ? presRaw : '';
+
+    const esCafeTostado =
+        tipo.toLowerCase() === 'tostado' ||
+        nombre.toLowerCase().includes('café tostado') ||
+        nombre.toLowerCase().includes('cafe tostado');
+
+    if (esCafeTostado) {
+        let presFinal = pres;
+        if (!presFinal && it?.loteInfo) {
+            const loteLimpio = sanitizarTextoPDF(it.loteInfo).toLowerCase();
+            if (loteLimpio.includes('molido')) presFinal = 'Molido';
+            else if (loteLimpio.includes('entero')) presFinal = 'Entero';
+        }
+        if (presFinal) {
+            const presLower = presFinal.toLowerCase();
+            if (presLower.includes('entero')) return 'Café Tostado - Grano Entero';
+            if (presLower.includes('molido')) return 'Café Tostado - Molido';
+            return `Café Tostado - ${presFinal}`;
+        }
+        return 'Café Tostado';
+    }
+
+    if (pres && !nombre.toLowerCase().includes(pres.toLowerCase())) {
+        return `${nombre} (${pres})`;
+    }
+    return nombre || 'Producto';
+}
+
 window.generarPDFVentaActual = () => {
     if (!ventaActualEnModalId) return alert("No hay venta seleccionada.");
     window.generarPDFVenta(ventaActualEnModalId);
@@ -17475,11 +17545,13 @@ window.generarPDFVenta = async (docId) => {
     // Obtener ficha de cliente vinculada si existe
     const cliObj = d.clienteId ? todosLosClientes.find(c => c.id === d.clienteId) : null;
     const cliData = cliObj ? cliObj.data : {};
-    const cliNombre = d.clienteNombre || cliData.nombre || 'Cliente Particular';
-    const cliNit = cliData.nit || 'CF';
-    const cliTel = cliData.telefono || 'No especificado';
-    const cliDir = cliData.direccion || 'No especificada';
-    const cliEmail = cliData.email || '';
+    const cliNombre = sanitizarTextoPDF(d.clienteNombre || cliData.nombre || 'Cliente Particular') || 'Cliente Particular';
+    const cliNit = sanitizarTextoPDF(cliData.nit || 'CF') || 'CF';
+    const cliTel = sanitizarTextoPDF(cliData.telefono || 'No especificado') || 'No especificado';
+    const cliDir = sanitizarTextoPDF(cliData.direccion || 'No especificada') || 'No especificada';
+    const cliEmail = sanitizarTextoPDF(cliData.email || '');
+    const notasLimpias = sanitizarTextoPDF(d.notas || '');
+    const metodoPagoLimpio = sanitizarTextoPDF(d.pago || 'Efectivo') || 'Efectivo';
 
     // Banner de Estado de Cuenta
     if (esPendiente) {
@@ -17499,13 +17571,13 @@ window.generarPDFVenta = async (docId) => {
         docPdf.setTextColor(21, 128, 61);
         docPdf.setFont("helvetica", "bold");
         docPdf.setFontSize(10);
-        docPdf.text(`ESTADO: PAGADO (${d.pago || 'Efectivo'})`, 19, y + 7);
+        docPdf.text(`ESTADO: PAGADO (${metodoPagoLimpio})`, 19, y + 7);
     }
 
     y += 16;
 
     // Caja Datos del Cliente
-    const tieneNotas = Boolean(d.notas && d.notas !== cliNombre);
+    const tieneNotas = Boolean(notasLimpias && notasLimpias !== cliNombre);
     const boxH = tieneNotas ? 36 : 30;
     docPdf.setFillColor(247, 247, 242);
     docPdf.setDrawColor(210, 214, 200);
@@ -17526,50 +17598,53 @@ window.generarPDFVenta = async (docId) => {
     docPdf.setFont("helvetica", "bold");
     docPdf.text("NIT:", 142, y + 14);
     docPdf.setFont("helvetica", "normal");
-    docPdf.text(String(cliNit), 153, y + 14);
+    docPdf.text(cliNit, 153, y + 14);
 
     docPdf.setFont("helvetica", "bold");
     docPdf.text("Teléfono:", 18, y + 20);
     docPdf.setFont("helvetica", "normal");
-    docPdf.text(String(cliTel), 38, y + 20);
+    docPdf.text(cliTel, 38, y + 20);
 
     docPdf.setFont("helvetica", "bold");
     docPdf.text("Método Pago:", 125, y + 20);
     docPdf.setFont("helvetica", "normal");
-    docPdf.text(String(d.pago || 'Efectivo'), 153, y + 20);
+    docPdf.text(metodoPagoLimpio, 153, y + 20);
 
     docPdf.setFont("helvetica", "bold");
     docPdf.text("Dirección:", 18, y + 26);
     docPdf.setFont("helvetica", "normal");
-    docPdf.text(String(cliDir).slice(0, 72) + (cliEmail ? ` | ${cliEmail}` : ''), 38, y + 26);
+    docPdf.text(cliDir.slice(0, 72) + (cliEmail ? ` | ${cliEmail}` : ''), 38, y + 26);
 
     if (tieneNotas) {
         docPdf.setFont("helvetica", "bold");
         docPdf.text("Notas:", 18, y + 32);
         docPdf.setFont("helvetica", "normal");
-        docPdf.text(String(d.notas).slice(0, 88), 38, y + 32);
+        docPdf.text(notasLimpias.slice(0, 88), 38, y + 32);
     }
 
     y += boxH + 8;
 
-    // Preparar lista de ítems (compatible con multi-producto y venta clásica)
+    // Preparar lista de ítems con descripción limpia (sin disponibilidad ni lote)
     let itemsList = [];
     if (d.items && Array.isArray(d.items) && d.items.length > 0) {
         itemsList = d.items.map(it => ({
-            nombre: normalizarNombreVinoGuayaba(it.nombre || it.tipo || 'Producto'),
-            detalle: `${it.presentacion && it.presentacion !== 'N/A' ? it.presentacion : ''}${it.loteInfo && it.loteInfo !== 'N/A' ? (it.presentacion && it.presentacion !== 'N/A' ? ' • ' : '') + it.loteInfo : ''}` || '-',
+            descripcionLimpia: formatearDescripcionProductoPDF(it, it.tipo || d.tipo),
             cantidad: Number(it.cantidad) || 0,
-            unidad: it.unidad || 'un.',
+            unidad: sanitizarTextoPDF(it.unidad || 'un.') || 'un.',
             precio: Number(it.precio) || 0,
             subtotal: it.subtotal !== undefined ? Number(it.subtotal) : (Number(it.cantidad || 0) * Number(it.precio || 0))
         }));
     } else {
         const metaProd = preciosListaActual[d.tipo] || {};
         itemsList = [{
-            nombre: normalizarNombreVinoGuayaba(metaProd.nombre || d.tipo || 'Producto'),
-            detalle: `${d.presentacion && d.presentacion !== 'N/A' ? d.presentacion : ''}${d.loteInfo && d.loteInfo !== 'N/A' ? ' • ' + d.loteInfo : ''}` || '-',
+            descripcionLimpia: formatearDescripcionProductoPDF({
+                tipo: d.tipo,
+                nombre: metaProd.nombre || d.tipo || 'Producto',
+                presentacion: d.presentacion,
+                loteInfo: d.loteInfo
+            }, d.tipo),
             cantidad: Number(d.cantidad) || 0,
-            unidad: metaProd.unidad || 'un.',
+            unidad: sanitizarTextoPDF(metaProd.unidad || 'un.') || 'un.',
             precio: Number(d.precio) || 0,
             subtotal: Number(d.cantidad || 0) * Number(d.precio || 0)
         }];
@@ -17583,8 +17658,8 @@ window.generarPDFVenta = async (docId) => {
         docPdf.setFontSize(8.5);
         docPdf.text("#", 17, currY + 5);
         docPdf.text("PRODUCTO / DESCRIPCIÓN", 25, currY + 5);
-        docPdf.text("CANTIDAD", 132, currY + 5, { align: "center" });
-        docPdf.text("P. UNIT.", 165, currY + 5, { align: "right" });
+        docPdf.text("CANTIDAD", 128, currY + 5, { align: "center" });
+        docPdf.text("P. UNIT.", 166, currY + 5, { align: "right" });
         docPdf.text("SUBTOTAL", 199, currY + 5, { align: "right" });
     };
 
@@ -17598,9 +17673,11 @@ window.generarPDFVenta = async (docId) => {
 
     let totalCalculado = 0;
     itemsList.forEach((it, idx) => {
-        const descLinea = it.detalle && it.detalle !== '-' ? `${it.nombre} (${it.detalle})` : it.nombre;
-        const lineas = docPdf.splitTextToSize(descLinea, 92);
-        const rowH = Math.max(7, lineas.length * 4.5 + 2.5);
+        // Definir fuente exacta ANTES de splitTextToSize para evitar desbordes
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(8.5);
+        const lineas = docPdf.splitTextToSize(it.descripcionLimpia, 84);
+        const rowH = Math.max(8, lineas.length * 4.5 + 3);
 
         if (y + rowH > 235) {
             docPdf.addPage();
@@ -17617,14 +17694,14 @@ window.generarPDFVenta = async (docId) => {
         docPdf.setTextColor(40, 40, 40);
         docPdf.setFont("helvetica", "normal");
         docPdf.setFontSize(8.5);
-        docPdf.text(String(idx + 1), 17, y + 4.5);
+        docPdf.text(String(idx + 1), 17, y + 4.8);
         docPdf.setFont("helvetica", "bold");
-        docPdf.text(lineas, 25, y + 4.5);
+        docPdf.text(lineas, 25, y + 4.8);
         docPdf.setFont("helvetica", "normal");
-        docPdf.text(`${it.cantidad.toFixed(it.cantidad % 1 === 0 ? 0 : 2)} ${it.unidad}`, 132, y + 4.5, { align: "center" });
-        docPdf.text(`Q ${it.precio.toFixed(2)}`, 165, y + 4.5, { align: "right" });
+        docPdf.text(`${it.cantidad.toFixed(it.cantidad % 1 === 0 ? 0 : 2)} ${it.unidad}`, 128, y + 4.8, { align: "center" });
+        docPdf.text(`Q ${it.precio.toFixed(2)}`, 166, y + 4.8, { align: "right" });
         docPdf.setFont("helvetica", "bold");
-        docPdf.text(`Q ${it.subtotal.toFixed(2)}`, 199, y + 4.5, { align: "right" });
+        docPdf.text(`Q ${it.subtotal.toFixed(2)}`, 199, y + 4.8, { align: "right" });
 
         docPdf.setDrawColor(230, 230, 225);
         docPdf.line(14, y + rowH - 0.5, 202, y + rowH - 0.5);
@@ -18278,11 +18355,14 @@ window.generarPDFCotizacion = async (cotId) => {
     y += 8.5;
 
     (d.items || []).forEach((it, idx) => {
-        const nom = normalizarNombreVinoGuayaba(it.nombre || 'Producto');
-        const pres = it.presentacion && it.presentacion !== 'N/A' ? ` (${it.presentacion})` : '';
-        const lineaPrincipal = `${nom}${pres}`;
-        const lineasProd = docPdf.splitTextToSize(lineaPrincipal, 88);
-        const lineasDesc = it.descripcion ? docPdf.splitTextToSize(it.descripcion, 88) : [];
+        const lineaPrincipal = formatearDescripcionProductoPDF(it, it.tipo);
+        const descLimpia = sanitizarTextoPDF(it.descripcion || '');
+        docPdf.setFont("helvetica", "bold");
+        docPdf.setFontSize(8.5);
+        const lineasProd = docPdf.splitTextToSize(lineaPrincipal, 86);
+        docPdf.setFont("helvetica", "normal");
+        docPdf.setFontSize(7.8);
+        const lineasDesc = descLimpia ? docPdf.splitTextToSize(descLimpia, 86) : [];
         const totalLineas = lineasProd.length + lineasDesc.length;
         const rowH = Math.max(8, totalLineas * 4.3 + 3);
 
